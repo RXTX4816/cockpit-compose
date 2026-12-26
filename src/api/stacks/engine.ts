@@ -10,7 +10,7 @@ export interface EngineOps {
   pause(project: string, configFiles: string[], profiles: string[], superuser?: "try"): CockpitProcess;
   unpause(project: string, configFiles: string[], profiles: string[], superuser?: "try"): CockpitProcess;
   scale(project: string, configFiles: string[], scales: Record<string, number>, profiles: string[], superuser?: "try"): CockpitProcess;
-  pruneContainers(project: string, superuser?: "try"): CockpitProcess;
+  pruneContainers(project: string): CockpitProcess;
   top(project: string): CockpitProcess;
   listImages(project: string, configFiles: string[]): CockpitProcess;
   listVolumes(project: string, configFiles: string[]): CockpitProcess;
@@ -104,8 +104,9 @@ function podmanScale(
 //
 // The filters deliberately match listStoppedContainers() (query.ts), which is what the
 // preview shows — so what gets removed is exactly what the user was shown.
-function podmanPruneContainers(project: string, superuser?: "try"): CockpitProcess {
+function podmanPruneContainers(project: string): CockpitProcess {
   return makeFakeProcess(async () => {
+    const superuser = socketSuperuser();
     const raw = await getHost().run(
       cli("ps", "-a", "--filter", "status=exited", "--filter", `label=com.docker.compose.project=${project}`, "--format", "{{.ID}}"),
       { superuser, ...dockerSpawnEnviron() },
@@ -338,10 +339,10 @@ const docker: EngineOps = {
       { superuser, err: "message", ...dockerSpawnEnviron() },
     );
   },
-  pruneContainers(project, superuser) {
+  pruneContainers(project) {
     return cockpit.spawn(
       cli("container", "prune", "-f", "--filter", `label=com.docker.compose.project=${project}`),
-      { superuser, err: "message", ...dockerSpawnEnviron() },
+      { superuser: socketSuperuser(), err: "message", ...dockerSpawnEnviron() },
     );
   },
   top(project) {
