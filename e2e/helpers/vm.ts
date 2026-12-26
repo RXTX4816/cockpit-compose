@@ -38,7 +38,7 @@ function sshPortFor(projectName: string): number {
  * the VM, and failed every time with the host's (usually empty/absent)
  * result instead of the guest's.
  */
-export async function sshExec(projectName: string, command: string): Promise<string> {
+export async function sshExec(projectName: string, command: string, timeout = 15000): Promise<string> {
   const port = sshPortFor(projectName);
   const { stdout } = await run(
     'ssh',
@@ -54,7 +54,7 @@ export async function sshExec(projectName: string, command: string): Promise<str
     // A hung SSH connection would otherwise silently eat the whole test's
     // budget (no output, no error, just running out the clock) — fail fast
     // instead so it reads as a real, diagnosable error.
-    { timeout: 15000 },
+    { timeout },
   );
   return stdout;
 }

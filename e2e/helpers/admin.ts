@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /**
  * Logs in and switches Cockpit to Administrative access, then navigates to the plugin.
@@ -26,5 +26,10 @@ export async function loginWithAdminAccess(page: Page, pluginName = 'cockpit-com
   // target the footer one specifically, since the X only has an aria-label, not visible text.
   await page.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click();
 
-  await page.goto(`/cockpit/@localhost/${pluginName}/index.html`);
+  // Cockpit's web server on the VM sometimes stalls on one of the plugin's files for 30 s and gives
+  // up, which leaves a blank page for good. Load it again then, before the test itself starts.
+  await expect(async () => {
+    await page.goto(`/cockpit/@localhost/${pluginName}/index.html`);
+    await expect(page.locator('#root > *').first()).toBeAttached({ timeout: 15_000 });
+  }).toPass({ timeout: 120_000 });
 }

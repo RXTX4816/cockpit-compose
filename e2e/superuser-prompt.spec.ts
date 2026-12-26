@@ -19,13 +19,8 @@ const SUPERUSER_DIR = '/home/test/testcompose/superuser-test';
  * Docker socket at all or defaults to Podman, whose escalation is governed
  * purely by socket mode (see stackSuperuser's comment), not file ownership.
  *
- * A tighter fixture (compose file genuinely unreadable to non-root) was tried
- * first but broke stack *discovery* itself: the scan's readComposeFile()
- * (`cat path`, src/api/files.ts:13-15) never requests escalation at all, so a
- * truly-unreadable file makes the stack invisible before Up is ever reachable
- * — a real asymmetry (escalation is wired up for write actions but not the
- * scan's own read), worth a follow-up, not something a single e2e case can
- * exercise meaningfully without becoming a test of "this stack never appears."
+ * The compose file here is root-owned but readable. Files only root can read, and
+ * everything the plugin does with them, are covered by rootful-protected-dir.spec.ts.
  *
  * Fixture: `testcompose/superuser-test` (docker-compose.yml, nginx:alpine on
  * :8102), created root-owned over SSH by the test itself — not part of the shared
