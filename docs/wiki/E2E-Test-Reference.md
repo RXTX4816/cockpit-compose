@@ -75,6 +75,33 @@ not just Podman's own passwordless sudo.
 |---|---|---|
 | `discovers a rootfully-started stack, shows it running, and loads real container info` | The `gotify` stack (started outside the plugin via `sudo podman compose up -d` during VM provisioning) appears with `data-status` of `running`/`partial`, and opening its Stack Info modal shows real container data (`.sim-no-containers` absent) with a visible "running" state — not just a correct stack-level badge with nothing underneath. | `fedora-podman-rootful` only (self-skips elsewhere — every other VM has a rootless socket that would mask this bug) |
 
+### `e2e/rootful-protected-dir.spec.ts`
+
+Regression coverage for [issue #403](https://github.com/RXTX4816/cockpit-compose/issues/403): a rootful Docker
+stack in a folder only root can enter (`root:root`, folders `0750`, files `0640`). File reads ran without admin
+rights, so most dialogs came up empty. Each test covers one feature that reads or writes those files, with the
+result checked on disk over SSH. `fedora-full` only, since Rootful has to be a real choice there.
+
+| Tests | Asserts |
+|---|---|
+| Expanded row, Scale, Shell, Logs, Run, Pull | Services and images from the compose file are offered |
+| YAML editor, snapshots, import/delete file, env editor | Files are read, saved and deleted, and stay root's |
+| Down with a profile; scan and Up profiles | Profiles and the declared stack name are read from the file |
+| Create Stack | Refuses a name whose folder already holds a stack, and leaves that stack untouched |
+| Backup | Complete, `0600`, nothing else left behind; options respected; own folder includes root-owned data and stays yours; deletable |
+| Restore | Owners and modes come back; existing folders need the confirmation; same-name restore keeps files the backup lacks |
+| Editing your own folder | Does not make its files root's |
+
+### `e2e/rootful-prune.spec.ts`
+
+Creates the same resources in the rootful and the user's rootless Podman store, then prunes in Rootful mode.
+Both prune dialogs used to preview the rootful store and delete from the rootless one. Podman on `fedora-full`
+only: on Docker the test user's `docker` group membership hides the bug.
+
+| Tests | Asserts |
+|---|---|
+| Per-stack Prune, Prune images | The rootful resources are gone and the rootless ones are all still there |
+
 ### `e2e/logs.spec.ts`
 
 | Test | Asserts | VM scope |
