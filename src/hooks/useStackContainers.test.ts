@@ -81,6 +81,19 @@ describe("useStackContainers", () => {
     await waitFor(() => expect(result.current.containers).toHaveLength(2));
   });
 
+  // #403: the engine's answer used to be thrown away when the compose file was unreadable.
+  it("load() shows the engine's containers when the compose file cannot be read", async () => {
+    mockSpawn.mockImplementation((argv: string[]) =>
+      argv[0] === "cat" ? mockProcess("", "Permission denied") : mockProcess(runningContainersJson));
+
+    const { result } = renderHook(() =>
+      useStackContainers("myapp", ["/path/compose.yml"], "running"),
+    );
+    void act(() => { void result.current.load(); });
+    await waitFor(() => expect(result.current.containers).toHaveLength(1));
+    expect(result.current.containers[0]).toMatchObject({ Service: "web", State: "running" });
+  });
+
   it("clear() empties containers", async () => {
     mockSpawn
       .mockImplementationOnce(lazy(runningContainersJson))

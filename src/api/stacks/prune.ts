@@ -2,10 +2,14 @@ import { getHost, type HostProcess } from "@rxtx4816/cockpit-plugin-base-react/h
 import { cli, dockerSpawnEnviron, socketSuperuser } from "../cockpit";
 import { engine } from "./engine";
 
-export function removeImages(ids: string[], superuser?: "try"): CockpitProcess {
+// Everything here runs against the store the socket mode selects. Podman keeps a separate one per
+// user, so a removal without the listing's rights would delete from a different store than the
+// one previewed.
+
+export function removeImages(ids: string[]): CockpitProcess {
   return cockpit.spawn(
     cli("rmi", ...ids),
-    { superuser, err: "message", ...dockerSpawnEnviron() },
+    { superuser: socketSuperuser(), err: "message", ...dockerSpawnEnviron() },
   );
 }
 
@@ -46,27 +50,27 @@ export async function listInUseImageIds(): Promise<string[]> {
 // so a plain `image prune` (no -a) would silently leave them behind after the preview
 // said otherwise. Delegates to the CLI's own well-tested prune rather than
 // reimplementing per-ID selection/removal.
-export function pruneImages(superuser?: "try"): CockpitProcess {
+export function pruneImages(): CockpitProcess {
   return cockpit.spawn(
     cli("image", "prune", "-a", "-f"),
-    { superuser, err: "out", ...dockerSpawnEnviron() },
+    { superuser: socketSuperuser(), err: "out", ...dockerSpawnEnviron() },
   );
 }
 
-export function pruneContainers(project: string, superuser?: "try"): CockpitProcess {
-  return engine().pruneContainers(project, superuser);
+export function pruneContainers(project: string): CockpitProcess {
+  return engine().pruneContainers(project);
 }
 
-export function pruneVolumes(project: string, superuser?: "try"): CockpitProcess {
+export function pruneVolumes(project: string): CockpitProcess {
   return cockpit.spawn(
     cli("volume", "prune", "-f", "--filter", `label=com.docker.compose.project=${project}`),
-    { superuser, err: "message", ...dockerSpawnEnviron() },
+    { superuser: socketSuperuser(), err: "message", ...dockerSpawnEnviron() },
   );
 }
 
-export function pruneNetworks(project: string, superuser?: "try"): CockpitProcess {
+export function pruneNetworks(project: string): CockpitProcess {
   return cockpit.spawn(
     cli("network", "prune", "-f", "--filter", `label=com.docker.compose.project=${project}`),
-    { superuser, err: "message", ...dockerSpawnEnviron() },
+    { superuser: socketSuperuser(), err: "message", ...dockerSpawnEnviron() },
   );
 }

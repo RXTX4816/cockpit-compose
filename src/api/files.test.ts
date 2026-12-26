@@ -2,12 +2,41 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mockSpawn } from "../test/setup";
 import { mockProcess } from "../test/helpers";
 
+// Which engine is selected, and what file ownership would answer for a path.
+const rights = vi.hoisted(() => ({ rootless: false, owner: undefined as "try" | undefined }));
+vi.mock("./cockpit", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./cockpit")>(),
+  isRootlessMode: () => rights.rootless,
+  socketSuperuser: () => (rights.rootless ? undefined : "try"),
+  composeFileSuperuser: vi.fn(async () => rights.owner),
+}));
+
 const mockReplace = vi.fn().mockResolvedValue(undefined);
 const mockRead = vi.fn();
 const mockFileHandle = { replace: mockReplace, read: mockRead };
 const mockCockpitFile = vi.fn().mockReturnValue(mockFileHandle);
 
+// Cockpit resolves read() with two values: the content and the version tag.
+const readResult = (content: string | null, tag: string) => ({
+  then: (ok: (content: string | null, tag: string) => unknown) => Promise.resolve().then(() => ok(content, tag)),
+});
+
+const argvs = () => mockSpawn.mock.calls.map(c => c[0] as string[]);
+const superusers = () => mockSpawn.mock.calls.map(c => (c[1] as { superuser?: string }).superuser);
+
+// Commands that work only for the given side: "root" is a root-only folder, "user" one that root
+// cannot enter (NFS with root_squash), "nobody" what a root-only folder is with admin access off.
+function onlyFor(who: "root" | "user" | "nobody", out: string) {
+  mockSpawn.mockImplementation((_argv: string[], opts: { superuser?: string }) => {
+    const asRoot = opts.superuser === "try";
+    const ok = who !== "nobody" && asRoot === (who === "root");
+    return ok ? mockProcess(out) : mockProcess("", asRoot ? "denied to admin" : "denied to user");
+  });
+}
+
 beforeEach(() => {
+  rights.rootless = false;
+  rights.owner = undefined;
   mockSpawn.mockReset();
   mockReplace.mockReset().mockResolvedValue(undefined);
   // Fails by default so existing cat-spawn-based tests (which only configure mockSpawn) keep
@@ -23,7 +52,7 @@ describe("readComposeFile", () => {
     mockRead.mockResolvedValue("content");
     const content = await readComposeFile("/path/compose.yml");
     expect(content).toBe("content");
-    expect(mockCockpitFile).toHaveBeenCalledWith("/path/compose.yml", undefined);
+    expect(mockCockpitFile).toHaveBeenCalledWith("/path/compose.yml", { superuser: "try" });
     expect(mockSpawn).not.toHaveBeenCalled();
   });
 
@@ -51,13 +80,23 @@ describe("readComposeFile", () => {
 describe("saveComposeFile", () => {
   it("calls cockpit.file().replace() without superuser when not provided", async () => {
     const { saveComposeFile } = await import("./files");
+    mockRead.mockReturnValue(readResult("old", "1:42"));
     await saveComposeFile("/path/compose.yml", "services:\n  web:\n");
     expect(mockCockpitFile).toHaveBeenCalledWith("/path/compose.yml", undefined);
-    expect(mockReplace).toHaveBeenCalledWith("services:\n  web:\n");
+    // Without the tag Cockpit resets the file's mode to 0644.
+    expect(mockReplace).toHaveBeenCalledWith("services:\n  web:\n", "1:42");
+  });
+
+  it("does not write when the current version cannot be read", async () => {
+    const { saveComposeFile } = await import("./files");
+    mockRead.mockRejectedValue(new Error("denied"));
+    await expect(saveComposeFile("/path/compose.yml", "x")).rejects.toThrow("denied");
+    expect(mockReplace).not.toHaveBeenCalled();
   });
 
   it("passes superuser: try when provided", async () => {
     const { saveComposeFile } = await import("./files");
+    mockRead.mockReturnValue(readResult("old", "1:42"));
     await saveComposeFile("/path/compose.yml", "services:\n  web:\n", "try");
     expect(mockCockpitFile).toHaveBeenCalledWith("/path/compose.yml", { superuser: "try" });
   });
@@ -66,6 +105,8 @@ describe("saveComposeFile", () => {
 describe("saveSnapshot", () => {
   it("writes snapshot file with timestamp suffix and returns Snapshot", async () => {
     const { saveSnapshot } = await import("./files");
+    mockSpawn.mockImplementation(() => mockProcess(""));
+    mockRead.mockReturnValue(readResult("", "1:7"));
     const before = Date.now();
     const snap = await saveSnapshot("/path/compose.yml", "content");
     const after = Date.now();
@@ -73,7 +114,10 @@ describe("saveSnapshot", () => {
     expect(snap.timestamp).toBeGreaterThanOrEqual(before);
     expect(snap.timestamp).toBeLessThanOrEqual(after);
     expect(snap.name).toBeTruthy();
-    expect(mockReplace).toHaveBeenCalledWith("content");
+    // Created with the compose file's mode before any content goes in, and kept that way.
+    expect(argvs()).toEqual([["cp", "--attributes-only", "--preserve=mode", "--", "/path/compose.yml", snap.path]]);
+    expect(mockSpawn.mock.invocationCallOrder[0]).toBeLessThan(mockReplace.mock.invocationCallOrder[0]);
+    expect(mockReplace).toHaveBeenCalledWith("content", "1:7");
   });
 });
 
@@ -121,22 +165,6 @@ describe("findComposeFiles", () => {
     expect(args).toContain("compose.yml");
     expect(args).toContain("docker-compose.yml");
   });
-
-  it("passes no superuser by default", async () => {
-    const { findComposeFiles } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    findComposeFiles("/etc/docker/compose");
-    const opts = mockSpawn.mock.calls[0][1] as { superuser?: string };
-    expect(opts.superuser).toBeUndefined();
-  });
-
-  it("passes superuser: try when provided", async () => {
-    const { findComposeFiles } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    findComposeFiles("/etc/docker/compose", 2, "try");
-    const opts = mockSpawn.mock.calls[0][1] as { superuser?: string };
-    expect(opts.superuser).toBe("try");
-  });
 });
 
 describe("listYamlFilesInDir", () => {
@@ -152,134 +180,151 @@ describe("listYamlFilesInDir", () => {
     expect(args).toContain("*.yml");
     expect(args).toContain("*.yaml");
   });
-
-  it("passes superuser: try when provided", async () => {
-    const { listYamlFilesInDir } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    listYamlFilesInDir("/dir", "try");
-    const opts = mockSpawn.mock.calls[0][1] as { superuser?: string };
-    expect(opts.superuser).toBe("try");
-  });
 });
 
 describe("createBackupArchive", () => {
-  it("includes basic tar -czf args with -C and dir name", async () => {
-    const { createBackupArchive } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    await createBackupArchive("/home/user/stacks", "myapp", "/backups/myapp-2026.bak.tar.gz", {
-      includeSnapshots: true,
-      includeSubdirs: true,
+  const TMP = "/backups/.backup.abc";
+  const DEST = "/backups/app.bak.tar.gz";
+  const all = { includeSnapshots: true, includeSubdirs: true };
+  const tarArgs = () => argvs().find(a => a[0] === "tar") ?? [];
+  let failing: (argv: string[]) => string | null;
+  let subdirs: string;
+
+  beforeEach(() => {
+    failing = () => null;
+    subdirs = "";
+    mockSpawn.mockImplementation((argv: string[]) => {
+      const err = failing(argv);
+      if (err) return mockProcess("", err);
+      if (argv[0] === "mktemp") return mockProcess(`${TMP}\n`);
+      if (argv[0] === "find") return mockProcess(subdirs);
+      return mockProcess("");
     });
-    const args = mockSpawn.mock.calls[0][0] as string[];
-    expect(args).toContain("tar");
-    expect(args).toContain("-czf");
-    expect(args).toContain("/backups/myapp-2026.bak.tar.gz");
-    expect(args).toContain("-C");
-    expect(args).toContain("/home/user/stacks");
-    expect(args[args.length - 1]).toBe("myapp");
   });
 
-  it("excludes snapshots when includeSnapshots is false", async () => {
+  it("writes into a private folder beside the destination, and moves the finished archive in", async () => {
     const { createBackupArchive } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    await createBackupArchive("/home/user/stacks", "myapp", "/dest.bak.tar.gz", {
-      includeSnapshots: false,
-      includeSubdirs: true,
-    });
-    const args = mockSpawn.mock.calls[0][0] as string[];
-    expect(args).toContain("--exclude=*.snapshot.*");
+    await createBackupArchive("/srv", "app", DEST, all);
+    const steps = argvs();
+    expect(steps[0]).toEqual(["mktemp", "-d", "-p", "/backups", ".backup.XXXXXXXXXX"]);
+    expect(steps[1].slice(0, 5)).toEqual(["tar", "-czf", `${TMP}/archive`, "-C", "/srv"]);
+    expect(steps[1][steps[1].length - 1]).toBe("app");
+    const order = ["chmod", "mv", "rm"].map(c => steps.findIndex(a => a[0] === c));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(steps).toContainEqual(["chmod", "600", "--", `${TMP}/archive`]);
+    expect(steps).toContainEqual(["mv", "--", `${TMP}/archive`, DEST]);
+    expect(steps[steps.length - 1]).toEqual(["rm", "-rf", "--", TMP]);
   });
 
-  it("includes --wildcards before --exclude=*.snapshot.* when includeSnapshots is false", async () => {
+  it.each([
+    ["tar", "tar: No space left on device"],
+    ["chmod", "chmod: not permitted"],
+    ["mv", "mv: cannot move"],
+  ])("a failing %s never leaves an archive at the destination, and cleans up", async (cmd, message) => {
     const { createBackupArchive } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    await createBackupArchive("/home/user/stacks", "myapp", "/dest.bak.tar.gz", {
-      includeSnapshots: false,
-      includeSubdirs: true,
-    });
-    const args = mockSpawn.mock.calls[0][0] as string[];
-    expect(args).toContain("--wildcards");
-    expect(args.indexOf("--wildcards")).toBeLessThan(args.indexOf("--exclude=*.snapshot.*"));
+    failing = argv => (argv[0] === cmd || (cmd === "tar" && argv[0] === "ls") ? message : null);
+    await expect(createBackupArchive("/srv", "app", DEST, all)).rejects.toThrow(message);
+    if (cmd !== "mv") expect(argvs().some(a => a[0] === "mv")).toBe(false);
+    expect(argvs().pop()).toEqual(["rm", "-rf", "--", TMP]);
   });
 
-  it("does not exclude snapshots when includeSnapshots is true", async () => {
+  it("never writes to the destination when no private folder can be made", async () => {
     const { createBackupArchive } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    await createBackupArchive("/home/user/stacks", "myapp", "/dest.bak.tar.gz", {
-      includeSnapshots: true,
-      includeSubdirs: true,
-    });
-    const args = mockSpawn.mock.calls[0][0] as string[];
-    expect(args).not.toContain("--exclude=*.snapshot.*");
+    failing = argv => (argv[0] === "mktemp" ? "mktemp: read-only" : null);
+    await expect(createBackupArchive("/srv", "app", DEST, all)).rejects.toThrow("read-only");
+    expect(argvs()).toHaveLength(1);
   });
 
-  it("runs find to discover subdirs and excludes each by exact name when includeSubdirs is false", async () => {
+  it("passes on tar's warning about files it had to leave out", async () => {
     const { createBackupArchive } = await import("./files");
-    // First call = find (returns two subdirs); second call = tar.
-    mockSpawn
-      .mockReturnValueOnce(mockProcess("/home/user/stacks/myapp/data\n/home/user/stacks/myapp/logs\n"))
-      .mockReturnValueOnce(mockProcess(""));
-    await createBackupArchive("/home/user/stacks", "myapp", "/dest.bak.tar.gz", {
-      includeSnapshots: true,
-      includeSubdirs: false,
-    });
-    const findArgs = mockSpawn.mock.calls[0][0] as string[];
-    expect(findArgs[0]).toBe("find");
-    expect(findArgs).toContain("/home/user/stacks/myapp");
-    expect(findArgs).toContain("-type");
-    expect(findArgs).toContain("d");
-
-    const tarArgs = mockSpawn.mock.calls[1][0] as string[];
-    expect(tarArgs).toContain("--exclude=myapp/data");
-    expect(tarArgs).toContain("--exclude=myapp/logs");
-    expect(tarArgs).not.toContain("--wildcards");
-    expect(tarArgs[tarArgs.length - 1]).toBe("myapp");
+    failing = argv => (argv[0] === "tar" ? "tar: app/db: Permission denied" : null);
+    const result = await createBackupArchive("/srv", "app", DEST, all);
+    expect(result.warning).toContain("app/db");
+    expect(argvs()).toContainEqual(["mv", "--", `${TMP}/archive`, DEST]);
   });
 
-  it("does not add --exclude args for subdirs when find returns nothing", async () => {
+  it("keeps the archive out of itself when it is written into the stack's folder", async () => {
     const { createBackupArchive } = await import("./files");
-    mockSpawn
-      .mockReturnValueOnce(mockProcess(""))   // find: no subdirs
-      .mockReturnValueOnce(mockProcess(""));  // tar
-    await createBackupArchive("/home/user/stacks", "myapp", "/dest.bak.tar.gz", {
-      includeSnapshots: true,
-      includeSubdirs: false,
-    });
-    const tarArgs = mockSpawn.mock.calls[1][0] as string[];
-    expect(tarArgs.every(a => !a.startsWith("--exclude=myapp"))).toBe(true);
+    await createBackupArchive("/srv", "app", DEST, all);
+    expect(tarArgs()).toContain("--exclude=.backup.abc");
   });
 
-  it("does not run find and does not add subdir excludes when includeSubdirs is true", async () => {
+  it("leaves snapshots out only when asked", async () => {
     const { createBackupArchive } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    await createBackupArchive("/home/user/stacks", "myapp", "/dest.bak.tar.gz", {
-      includeSnapshots: true,
-      includeSubdirs: true,
-    });
-    // Only one spawn call (tar), no find.
-    expect(mockSpawn).toHaveBeenCalledOnce();
-    const args = mockSpawn.mock.calls[0][0] as string[];
-    expect(args[0]).toBe("tar");
-    expect(args.every(a => !a.startsWith("--exclude=myapp"))).toBe(true);
+    await createBackupArchive("/srv", "app", DEST, all);
+    expect(tarArgs()).not.toContain("--wildcards");
+    mockSpawn.mockClear();
+    await createBackupArchive("/srv", "app", DEST, { ...all, includeSnapshots: false });
+    expect(tarArgs()).toContain("--wildcards");
+    expect(tarArgs()).toContain("--exclude=*.snapshot.*");
   });
 
-  it("does not include --wildcards when both options are true", async () => {
+  it("leaves subfolders out by exact name only when asked", async () => {
     const { createBackupArchive } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    await createBackupArchive("/home/user/stacks", "myapp", "/dest.bak.tar.gz", {
-      includeSnapshots: true,
-      includeSubdirs: true,
-    });
-    const args = mockSpawn.mock.calls[0][0] as string[];
-    expect(args).not.toContain("--wildcards");
+    subdirs = "/srv/app/data\n/srv/app/logs\n";
+    await createBackupArchive("/srv", "app", DEST, all);
+    expect(argvs().some(a => a[0] === "find")).toBe(false);
+    expect(tarArgs()).not.toContain("--exclude=app/data");
+    mockSpawn.mockClear();
+    await createBackupArchive("/srv", "app", DEST, { ...all, includeSubdirs: false });
+    expect(tarArgs()).toContain("--exclude=app/data");
+    expect(tarArgs()).toContain("--exclude=app/logs");
   });
 
-  it("passes superuser: try when provided", async () => {
+  it("aborts rather than archiving the subfolders when they cannot be listed", async () => {
     const { createBackupArchive } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    await createBackupArchive("/p", "d", "/dest.bak.tar.gz", { includeSnapshots: true, includeSubdirs: true }, "try");
-    const opts = mockSpawn.mock.calls[0][1] as { superuser?: string };
-    expect(opts.superuser).toBe("try");
+    failing = argv => (argv[0] === "find" ? "find: Permission denied" : null);
+    await expect(createBackupArchive("/srv", "app", DEST, { ...all, includeSubdirs: false })).rejects.toThrow();
+    expect(argvs().some(a => a[0] === "tar")).toBe(false);
+  });
+
+  describe("whose rights it uses", () => {
+    const chown = ["chown", "--reference=/backups", "--", `${TMP}/archive`];
+
+    it("rootful, root's folder: admin rights throughout, and the archive stays root's", async () => {
+      const { createBackupArchive } = await import("./files");
+      rights.owner = "try";
+      await createBackupArchive("/srv", "app", DEST, { includeSnapshots: false, includeSubdirs: false });
+      expect(new Set(superusers())).toEqual(new Set(["try"]));
+      expect(argvs().some(a => a[0] === "chown")).toBe(false);
+    });
+
+    it("rootful, the user's own folder: admin rights, and the archive is handed to the user", async () => {
+      const { createBackupArchive } = await import("./files");
+      await createBackupArchive("/srv", "app", DEST, all);
+      expect(new Set(superusers())).toEqual(new Set(["try"]));
+      expect(argvs()).toContainEqual(chown);
+    });
+
+    it("still keeps the backup when it cannot be handed over", async () => {
+      const { createBackupArchive } = await import("./files");
+      failing = argv => (argv[0] === "chown" ? "chown: not permitted" : null);
+      await createBackupArchive("/srv", "app", DEST, all);
+      expect(argvs()).toContainEqual(["mv", "--", `${TMP}/archive`, DEST]);
+    });
+
+    it("rootless, the user's own folder: no admin rights at all", async () => {
+      const { createBackupArchive } = await import("./files");
+      rights.rootless = true;
+      await createBackupArchive("/srv", "app", DEST, { includeSnapshots: false, includeSubdirs: false });
+      expect(new Set(superusers())).toEqual(new Set([undefined]));
+      expect(argvs().some(a => a[0] === "chown")).toBe(false);
+    });
+
+    it("rootless, root's folder: admin rights", async () => {
+      const { createBackupArchive } = await import("./files");
+      rights.rootless = true;
+      rights.owner = "try";
+      await createBackupArchive("/srv", "app", DEST, all);
+      expect(new Set(superusers())).toEqual(new Set(["try"]));
+    });
+
+    it("asks about the two folders themselves, not their parents", async () => {
+      const { createBackupArchive } = await import("./files");
+      const { composeFileSuperuser } = await import("./cockpit");
+      await createBackupArchive("/srv", "app", DEST, all);
+      expect(composeFileSuperuser).toHaveBeenLastCalledWith(["/srv/app/.", "/backups/."]);
+    });
   });
 });
 
@@ -320,27 +365,26 @@ describe("readEnvFile", () => {
     const result = await readEnvFile("/path/.env");
     expect(result).toEqual({ content: "", exists: false });
   });
-
-  it("passes superuser option to cockpit.file", async () => {
-    const { readEnvFile } = await import("./files");
-    mockRead.mockResolvedValue("K=V");
-    await readEnvFile("/path/.env", "try");
-    expect(mockCockpitFile).toHaveBeenCalledWith("/path/.env", { superuser: "try" });
-  });
 });
 
 describe("saveEnvFile", () => {
   it("calls cockpit.file().replace() with the given content", async () => {
     const { saveEnvFile } = await import("./files");
+    mockSpawn.mockImplementation(() => mockProcess(""));
+    mockRead.mockReturnValue(readResult("KEY=old\n", "1:42"));
     await saveEnvFile("/path/.env", "KEY=value\n");
     expect(mockCockpitFile).toHaveBeenCalledWith("/path/.env", undefined);
-    expect(mockReplace).toHaveBeenCalledWith("KEY=value\n");
+    expect(mockReplace).toHaveBeenCalledWith("KEY=value\n", "1:42");
   });
 
-  it("passes superuser: try when provided", async () => {
+  it("creates a missing file as private before any secret is written to it", async () => {
     const { saveEnvFile } = await import("./files");
-    await saveEnvFile("/path/.env", "K=V", "try");
-    expect(mockCockpitFile).toHaveBeenCalledWith("/path/.env", { superuser: "try" });
+    mockSpawn.mockImplementation(() => mockProcess(""));
+    mockRead.mockReturnValue(readResult("", "1:43"));
+    await saveEnvFile("/path/.env", "KEY=value\n");
+    const create = mockSpawn.mock.calls.findIndex(c => (c[0] as string[]).join(" ").includes("umask 077"));
+    expect(mockSpawn.mock.calls[create][0]).toContain("/path/.env");
+    expect(mockSpawn.mock.invocationCallOrder[create]).toBeLessThan(mockReplace.mock.invocationCallOrder[0]);
   });
 });
 
@@ -355,14 +399,6 @@ describe("findEnvFiles", () => {
     expect(args).toContain(".env");
     expect(args).toContain(".env.*");
     expect(args).toContain("*.env");
-  });
-
-  it("passes superuser: try when provided", async () => {
-    const { findEnvFiles } = await import("./files");
-    mockSpawn.mockReturnValue(mockProcess(""));
-    findEnvFiles("/dir", "try");
-    const opts = mockSpawn.mock.calls[0][1] as { superuser?: string };
-    expect(opts.superuser).toBe("try");
   });
 });
 
@@ -451,5 +487,151 @@ describe("removeFile", () => {
     removeFile("/path/file.txt", "try");
     const opts = mockSpawn.mock.calls[0][1] as { superuser?: string };
     expect(opts.superuser).toBe("try");
+  });
+});
+
+// #403: a stack in a folder only root can enter. Every read has to get there in both modes, and
+// say why when it cannot.
+describe("reads of files the user may not see", () => {
+  type Files = typeof import("./files");
+  const reads: [string, (f: Files) => Promise<unknown>, unknown][] = [
+    ["readComposeFile", async f => f.readComposeFile("/d/compose.yml"), "/d/x"],
+    ["listSnapshots", async f => f.listSnapshots("/d/compose.yml"), "/d/x"],
+    ["restoreSnapshot", f => f.restoreSnapshot("/d/compose.yml.snapshot.1"), "/d/x"],
+    ["findEnvFiles", async f => f.findEnvFiles("/d"), "/d/x"],
+    ["listYamlFilesInDir", async f => f.listYamlFilesInDir("/d"), "/d/x"],
+    ["findComposeFiles", async f => f.findComposeFiles("/d"), "/d/x"],
+    ["listArchiveContents", f => f.listArchiveContents("/d/a.bak.tar.gz"), ["/d/x"]],
+    ["readFileFromArchive", f => f.readFileFromArchive("/d/a.bak.tar.gz", "a/compose.yml"), "/d/x"],
+    ["findBackupArchives", f => f.findBackupArchives("/d"), ["/d/x"]],
+    ["pathExists", f => f.pathExists("/d/a"), true],
+    ["directoryHasFiles", f => f.directoryHasFiles("/d"), true],
+  ];
+
+  describe.each(reads)("%s", (name, read, expected) => {
+    it("rootful: reads a root-only file with admin rights at the first attempt", async () => {
+      onlyFor("root", "/d/x");
+      expect(await read(await import("./files"))).toEqual(expected);
+      expect(superusers()).toEqual(["try"]);
+    });
+
+    it("rootful: reads a file that root cannot reach as the user", async () => {
+      onlyFor("user", "/d/x");
+      expect(await read(await import("./files"))).toEqual(expected);
+    });
+
+    it("rootless: reads the user's file without asking for admin rights", async () => {
+      rights.rootless = true;
+      onlyFor("user", "/d/x");
+      expect(await read(await import("./files"))).toEqual(expected);
+      expect(superusers()).toEqual([undefined]);
+    });
+
+    it("rootless: falls back to admin rights for a root-only file", async () => {
+      rights.rootless = true;
+      onlyFor("root", "/d/x");
+      expect(await read(await import("./files"))).toEqual(expected);
+    });
+
+    // The base's archive search answers a failure with an empty list.
+    it.skipIf(name === "findBackupArchives").each([false, true])(
+      "admin access off, rootless=%s: rejects with the privileged attempt's error", async rootless => {
+        rights.rootless = rootless;
+        onlyFor("nobody", "");
+        await expect(read(await import("./files"))).rejects.toThrow("denied to admin");
+      });
+  });
+});
+
+describe("readEnvFile rights", () => {
+  const denyUser = (path: string, opts?: { superuser?: string }) => ({
+    ...mockFileHandle, path,
+    read: vi.fn(() => (opts?.superuser ? Promise.resolve("K=V") : Promise.reject(new Error("access denied")))),
+  });
+
+  it.each([false, true])("reads a root-only .env, rootless=%s", async rootless => {
+    const { readEnvFile } = await import("./files");
+    rights.rootless = rootless;
+    mockCockpitFile.mockImplementation(denyUser);
+    expect(await readEnvFile("/d/.env")).toEqual({ content: "K=V", exists: true });
+  });
+
+  it("rejects instead of reporting an unreadable .env as missing", async () => {
+    const { readEnvFile } = await import("./files");
+    await expect(readEnvFile("/d/.env")).rejects.toThrow();
+  });
+});
+
+describe("writes follow file ownership, not the engine", () => {
+  it.each([
+    ["the user's file", undefined, undefined],
+    ["root's file", "try", { superuser: "try" }],
+  ] as const)("%s", async (_name, owner, opts) => {
+    const { saveEnvFile, deleteSnapshot } = await import("./files");
+    rights.owner = owner;
+    mockSpawn.mockImplementation(() => mockProcess(""));
+    mockRead.mockReturnValue(readResult("K=old", "1:42"));
+    await saveEnvFile("/d/.env", "K=V");
+    expect(mockCockpitFile).toHaveBeenCalledWith("/d/.env", opts);
+    await deleteSnapshot("/d/compose.yml.snapshot.1");
+    expect(superusers()).toEqual([owner, owner]);
+  });
+
+  it("does not retry a failed delete with other rights", async () => {
+    const { deleteSnapshot } = await import("./files");
+    onlyFor("root", "");
+    await expect(deleteSnapshot("/d/compose.yml.snapshot.1")).rejects.toThrow("denied to user");
+    expect(mockSpawn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pathExists and directoryHasFiles", () => {
+  it("answer false for a missing path only", async () => {
+    const { pathExists, directoryHasFiles } = await import("./files");
+    mockSpawn.mockImplementation(() => mockProcess("", "ls: cannot access '/d': No such file or directory"));
+    expect(await pathExists("/d")).toBe(false);
+    expect(await directoryHasFiles("/d")).toBe(false);
+  });
+
+  // Create Stack and Restore overwrite what these call free.
+  it("throw when it cannot be told, so nothing gets overwritten", async () => {
+    const { pathExists, directoryHasFiles } = await import("./files");
+    mockSpawn.mockImplementation(() => mockProcess("", "ls: cannot open directory '/d': Permission denied"));
+    await expect(pathExists("/d")).rejects.toThrow("Permission denied");
+    await expect(directoryHasFiles("/d")).rejects.toThrow("Permission denied");
+  });
+
+  it("an empty directory exists but holds nothing", async () => {
+    const { directoryHasFiles } = await import("./files");
+    mockSpawn.mockImplementation(() => mockProcess(""));
+    expect(await directoryHasFiles("/d")).toBe(false);
+  });
+
+  it("ask for untranslated messages, which is how a missing path is told apart", async () => {
+    const { pathExists } = await import("./files");
+    mockSpawn.mockImplementation(() => mockProcess("/d"));
+    await pathExists("/d");
+    expect((mockSpawn.mock.calls[0][1] as { environ?: string[] }).environ).toEqual(["LC_ALL=C"]);
+  });
+});
+
+describe("findComposeFiles with a folder it cannot enter", () => {
+  const partial = () => {
+    const proc = mockProcess("", "find: '/d/x': Permission denied");
+    return Object.assign(proc, {
+      stream(cb: (d: string) => void) { cb("/d/a/compose.yml\n"); return proc; },
+    });
+  };
+
+  it.each([[false, 2], [true, 1]])("passes on what was found, then rejects (rootless=%s)", async (rootless, attempts) => {
+    const { findComposeFiles } = await import("./files");
+    rights.rootless = rootless;
+    mockSpawn.mockImplementation(partial);
+    let out = "";
+    const proc = findComposeFiles("/d");
+    proc.stream((d: string) => { out += d; });
+    await expect(proc).rejects.toThrow("Permission denied");
+    expect(out).toBe("/d/a/compose.yml\n");
+    expect(mockSpawn).toHaveBeenCalledTimes(attempts);
   });
 });

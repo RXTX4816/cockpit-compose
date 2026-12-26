@@ -4,6 +4,24 @@ Common problems and how to fix them.
 
 ---
 
+## Data loss in versions up to 1.0.1: please update
+
+Versions up to and including 1.0.1 have three bugs that can lose data. They are fixed in every later version. Your version is shown in the page footer.
+
+| Who is affected | What happens | Until you have updated |
+|---|---|---|
+| **Podman in Rootful mode** (0.11.3 to 1.0.1) | **Prune** and **Prune images** list the rootful resources but delete from *your own rootless* Podman instead. Containers, images, networks and volumes there are lost if they match, for example because the same stack exists in both. | Don't use Prune in Rootful mode. Use `sudo podman … prune` in a terminal. |
+| **Stacks in folders only root can open** | **Create Stack** does not notice that a stack with that name already exists in the folder, and overwrites its compose file. | Don't create a stack under a name that is already in use there. |
+| **Stacks with files only root can read** | **Backups** leave those files out. A "Some files were skipped" warning is the only sign. | Don't rely on these backups. Make one with `sudo tar` in a terminal. |
+
+After updating, make new backups of any stack that had such files: an old archive stays incomplete. To see what an archive contains, run `sudo tar -tzf <archive>`.
+
+These versions also **reset file permissions**: saving a compose or `.env` file in the editor made it readable by every user who can open its folder (mode `0644`), even if you had restricted it, and snapshots were created that way too. Updating does not change existing files, so check any that contain secrets with `ls -l` and restrict them again, for example with `chmod 640`.
+
+If Prune has already removed rootless resources, stacks can be recreated from their compose files and images pulled again, but the data in deleted volumes can only come back from a backup.
+
+---
+
 ## Plugin doesn't appear in Cockpit
 
 **Symptom:** You open Cockpit but there is no "Docker Compose" entry in the left navigation.
@@ -83,6 +101,16 @@ only the first one was updated to escalate correctly for rootful Podman. If you 
 made a `stop`/`down` issued while viewing Rootless mode *look* like it affected the Rootful stack
 too (it didn't — the service-level view just always displayed rootless data regardless of which
 mode was actually selected, which was misleading but harmless).
+
+---
+
+## A stack's files can't be read ("Permission denied" in the editor, no services in the row)
+
+**Symptom:** The stack is running, but its YAML editor shows a permission error, or dialogs such as Logs and Shell offer no services.
+
+**Cause:** The stack's folder belongs to root and is closed to other users (for example mode `0750`).
+
+**Fix:** Turn on **Administrative access** in the Cockpit page header. Versions up to 1.0.1 could not read such folders even with it turned on ([#403](https://github.com/RXTX4816/cockpit-compose/issues/403)); update the plugin if you are on one of those.
 
 ---
 

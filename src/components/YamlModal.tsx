@@ -21,7 +21,7 @@ import { LockIcon, LockOpenIcon, SaveIcon, TrashIcon, PlusCircleIcon } from "@pa
 import { load } from "js-yaml";
 import type { Diagnostic } from "@codemirror/lint";
 import { validateComposeSpec } from "../compose-schema";
-import { type ComposeStack, type Snapshot, readComposeFile, saveStackFile, addStackFile, removeFile, listYamlFilesInDir } from "../api";
+import { type ComposeStack, type Snapshot, readComposeFile, saveStackFile, addStackFile, removeStackFile, listYamlFilesInDir } from "../api";
 import { YamlEditor } from "./YamlEditor";
 import { YamlDiffView } from "./YamlDiffView";
 import { EnvModal } from "./EnvModal";
@@ -204,7 +204,7 @@ export function YamlModal({ stack, onClose, onFileAdded, onFileRemoved }: Props)
     setDeleteFileError(null);
     const targetPath = configFile;
     try {
-      await removeFile(targetPath);
+      await removeStackFile(targetPath);
       const newFiles = configFiles.filter(f => f !== targetPath);
       const newIdx = Math.min(activeIdx - 1, newFiles.length - 1);
       setConfigFiles(newFiles);

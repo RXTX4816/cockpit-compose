@@ -226,8 +226,20 @@ describe("CreateStackModal — folder exists check", () => {
     expect(screen.getByRole("button", { name: /Next/i })).toBeInTheDocument();
   });
 
+  // A root-only stack used to look like a free folder, and Create then wrote over it.
+  it("stays on step 1 and says why when the target folder cannot be read", async () => {
+    mockCockpitSpawn.mockImplementation(() => mockProcess("", "ls: cannot open directory: Permission denied"));
+    render(<CreateStackModal {...defaultProps} />);
+    fireEvent.change(screen.getByPlaceholderText("my-stack"), { target: { value: "mystack" } });
+    fireEvent.change(screen.getByPlaceholderText("/etc/docker/compose"), { target: { value: "/etc/compose" } });
+    fireEvent.click(screen.getByRole("button", { name: /Manual/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Next/i }));
+    await waitFor(() => expect(screen.getByText(/Permission denied/)).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Next/i })).toBeInTheDocument();
+  });
+
   it("proceeds to step 2 if target folder does not exist", async () => {
-    mockCockpitSpawn.mockImplementation(() => mockProcess("", "No such file"));
+    mockCockpitSpawn.mockImplementation(() => mockProcess("", "ls: cannot access: No such file or directory"));
     render(<CreateStackModal {...defaultProps} />);
     fireEvent.change(screen.getByPlaceholderText("my-stack"), { target: { value: "mystack" } });
     fireEvent.change(screen.getByPlaceholderText("/etc/docker/compose"), { target: { value: "/etc/compose" } });

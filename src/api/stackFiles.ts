@@ -1,5 +1,5 @@
 import { composeFileSuperuser } from "./cockpit";
-import { createDirectory, saveComposeFile, saveSnapshot } from "./files";
+import { createDirectory, removeFile, saveComposeFile, saveSnapshot } from "./files";
 
 // Writing a stack's files: whether the writes need admin rights depends on who owns the
 // files and their directory, so it is decided here from the paths, never by the caller.
@@ -14,6 +14,11 @@ export async function saveStackFile(path: string, previousContent: string, newCo
 /** Adds a file next to a stack's existing ones. */
 export async function addStackFile(existingFiles: string[], path: string, content: string): Promise<void> {
   await saveComposeFile(path, content, await composeFileSuperuser(existingFiles));
+}
+
+/** Deletes a file belonging to a stack, or a Backup of one. */
+export async function removeStackFile(path: string): Promise<void> {
+  await removeFile(path, await composeFileSuperuser([path]));
 }
 
 /** Creates a stack's directory and writes its files into it. */

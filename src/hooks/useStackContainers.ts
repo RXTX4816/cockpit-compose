@@ -73,10 +73,12 @@ export function useStackContainers(stackName: string, configFiles: string[], sta
       const raw = await drainProcess(listContainers(stackName));
       const running = parseJsonOutput<ComposeContainer>(raw);
 
-      const serviceNames = await getServiceNames();
+      // The compose file adds the services that have no container; without it, what the engine
+      // reports is still worth showing.
+      const serviceNames = await getServiceNames().catch(() => cachedServiceNamesRef.current);
 
       hasDataRef.current = true;
-      const next = serviceNames.flatMap(name => {
+      const next = serviceNames.length === 0 ? running : serviceNames.flatMap(name => {
         const cs = running.filter(r => r.Service === name);
         return cs.length > 0 ? cs : [{ ID: "", Name: name, Image: "", State: "down", Status: "down", Ports: "", Service: name }];
       });

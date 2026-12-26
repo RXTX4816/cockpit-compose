@@ -7,6 +7,9 @@ Docker and Podman Compose management for [Cockpit](https://cockpit-project.org) 
 
 ![Screenshot](docs/assets/overview.png)
 
+> [!WARNING]
+> **Version 1.0.1 and older can lose data** when pruning (rootful Podman), creating stacks and making backups (files only root can read). Please update. See [who is affected](https://github.com/RXTX4816/cockpit-compose/wiki/Troubleshooting#data-loss-in-versions-up-to-101-please-update).
+
 ## Features
 
 | | |

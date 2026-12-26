@@ -16,13 +16,12 @@ import {
   Spinner,
   ExpandableSection,
 } from "@patternfly/react-core";
-import { type ComposeStack, restoreBackup, RestoreError } from "../api";
+import { type ComposeStack, restoreBackup, RestoreError, removeStackFile } from "../api";
 import {
   findBackupArchives,
   listArchiveContents,
   readFileFromArchive,
   pathExists,
-  removeFile,
 } from "../api/files";
 import { type DownedStack } from "../hooks/useDownedStacksScan";
 import { parseArchiveRootDir, findPrimaryComposeMember, parseComposeName } from "../lib/archiveParsing";
@@ -32,6 +31,12 @@ interface Props {
   defaultScanDir: string;
   onClose: () => void;
   onRestored: (stack: DownedStack) => void;
+}
+
+// Decides whether to ask for the overwrite confirmation. When it cannot be determined nothing is
+// lost by not asking: the restore checks again itself, and stops with the actual error.
+async function targetPathExists(path: string): Promise<boolean> {
+  return pathExists(path).catch(() => false);
 }
 
 export function RestoreModal({ existingStacks, defaultScanDir, onClose, onRestored }: Props) {
@@ -136,7 +141,7 @@ export function RestoreModal({ existingStacks, defaultScanDir, onClose, onRestor
       // This avoids falsely warning when the extraction dir exists but the rename dest doesn't.
       const defaultFinalName = conflict ? composeName + "-restored" : composeName;
       const targetPath = `${targetDir.replace(/\/$/, "")}/${defaultFinalName}`;
-      setTargetExists(await pathExists(targetPath));
+      setTargetExists(await targetPathExists(targetPath));
     } catch (e: unknown) {
       setValidationError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -164,7 +169,7 @@ export function RestoreModal({ existingStacks, defaultScanDir, onClose, onRestor
     const fn = newName.trim() || detectedRootDir;
     const targetPath = `${targetDir.replace(/\/$/, "")}/${fn}`;
     let cancelled = false;
-    void pathExists(targetPath).then(exists => {
+    void targetPathExists(targetPath).then(exists => {
       if (!cancelled) setTargetExists(exists);
     });
     return () => { cancelled = true; };
@@ -225,6 +230,8 @@ export function RestoreModal({ existingStacks, defaultScanDir, onClose, onRestor
       setSuccess(true);
     } catch (e: unknown) {
       if (e instanceof RestoreError) {
+        // Offers the overwrite confirmation if the folder only turned up now.
+        if (e.code === "dest_exists") setTargetExists(true);
         setRestoreError(t(e.code === "src_missing" ? "restore_modal.error_src_missing" : "restore_modal.error_dest_exists", { path: e.path }));
       } else {
         const msg = e instanceof Error ? e.message : String(e);
@@ -240,7 +247,7 @@ export function RestoreModal({ existingStacks, defaultScanDir, onClose, onRestor
     setDeleting(true);
     setDeleteError(null);
     try {
-      await removeFile(deleteConfirming);
+      await removeStackFile(deleteConfirming);
       if (selectedArchive === deleteConfirming) setSelectedArchive(null);
       setDeleteConfirming(null);
       await runScan(scanDir);

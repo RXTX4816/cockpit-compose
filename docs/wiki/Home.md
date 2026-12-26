@@ -2,6 +2,8 @@
 
 Cockpit Compose is a web-based UI for managing [Docker Compose](https://docs.docker.com/compose/) stacks, built as a plugin for [Cockpit](https://cockpit-project.org/). It runs inside your browser and communicates directly with Docker or Podman on your server — no extra daemons or agents required.
 
+> **Running version 1.0.1 or older? Please update.** Those versions can lose data when pruning, creating stacks and making backups. See [who is affected](Troubleshooting#data-loss-in-versions-up-to-101-please-update).
+
 ## What you can do
 
 - **See everything at a glance** — every stack with live status, CPU and memory; search, filter, and four layouts.

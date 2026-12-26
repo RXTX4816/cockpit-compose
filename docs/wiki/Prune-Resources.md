@@ -6,6 +6,8 @@ The per-stack Prune modal removes unused Docker resources associated with a stac
 
 > **Warning:** Pruning volumes deletes their data permanently. There is no undo. Make sure you have backups before pruning volumes.
 
+> **Update first if you use Podman in Rootful mode:** versions up to 1.0.1 delete from the wrong Podman store. See [Troubleshooting](Troubleshooting#data-loss-in-versions-up-to-101-please-update).
+
 ## Opening the modal
 
 Click the **⋮ more** menu on any stack row, then select **Prune**. This is a **danger action**.

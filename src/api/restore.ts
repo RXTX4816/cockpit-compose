@@ -1,3 +1,4 @@
+import { composeFileSuperuser } from "./cockpit";
 import {
   createDirectory, extractArchive, findComposeFiles, makeTempDir, movePath, pathExists,
   readComposeFile, removeDirectory, saveComposeFile,
@@ -39,6 +40,10 @@ async function composeFilesIn(dir: string): Promise<string[]> {
   return (await textOf(findComposeFiles(dir, 1))).trim().split("\n").filter(l => l.trim());
 }
 
+// Everything here runs with admin rights when they are available, the extraction included: tar
+// can only give files back to their owners as root, and root's temp dir keeps the archive's
+// secrets private until they are in place.
+//
 // Extracted into a temp dir first, so the live folder is never touched until the copy is
 // complete. An existing target is swapped out rather than deleted up front: `mv` onto an
 // existing directory nests the restored copy inside it, and deleting first would lose the
@@ -46,9 +51,9 @@ async function composeFilesIn(dir: string): Promise<string[]> {
 // in place, and put back if the move fails.
 async function restoreRenamed(req: RestoreRequest, parent: string): Promise<string> {
   const target = `${parent}/${req.name}`;
-  const tmpDir = (await textOf(makeTempDir())).trim();
+  const tmpDir = (await textOf(makeTempDir("try"))).trim();
   try {
-    await extractArchive(req.archive, tmpDir);
+    await extractArchive(req.archive, tmpDir, "try");
     const extracted = `${tmpDir}/${req.rootDir}`;
     if (!await pathExists(extracted)) throw new RestoreError("src_missing", `${parent}/${req.rootDir}`);
     await createDirectory(target.slice(0, target.lastIndexOf("/")), "try");
@@ -67,7 +72,7 @@ async function restoreRenamed(req: RestoreRequest, parent: string): Promise<stri
     }
     if (displaced) await removeDirectory(displaced, "try").catch(() => {});
   } finally {
-    await removeDirectory(tmpDir).catch(() => {});
+    await removeDirectory(tmpDir, "try").catch(() => {});
   }
   return target;
 }
@@ -81,7 +86,8 @@ async function rewriteComposeName(dir: string, name: string): Promise<void> {
   if (files.length === 0) return;
   const content = await textOf(readComposeFile(files[0]));
   if (/^name:\s+\S+/m.test(content)) {
-    await saveComposeFile(files[0], content.replace(/^name:\s+\S+/m, `name: ${name}`));
+    const renamed = content.replace(/^name:\s+\S+/m, `name: ${name}`);
+    await saveComposeFile(files[0], renamed, await composeFileSuperuser([files[0]]));
   }
 }
 
@@ -98,9 +104,12 @@ export async function restoreBackup(req: RestoreRequest): Promise<{ path: string
     path = await restoreRenamed(req, parent);
     await rewriteComposeName(path, req.name);
   } else {
+    path = `${parent}/${req.rootDir}`;
+    if (!req.overwrite && await pathExists(path)) throw new RestoreError("dest_exists", path);
+    // Extracts over an existing folder instead of swapping it out: a Backup leaves out
+    // subdirectories by default, and replacing the folder would delete the data in them.
     await createDirectory(parent, "try");
     await extractArchive(req.archive, parent, "try");
-    path = `${parent}/${req.rootDir}`;
   }
   return { path, configFiles: await composeFilesIn(path) };
 }

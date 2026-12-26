@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { EnvModal } from "./EnvModal";
 import type { ComposeStack } from "../api";
+import { mockProcess } from "../test/helpers";
 
 // Mock EnvEditor as a plain textarea so tests can read/write content in raw mode
 vi.mock("./EnvEditor", () => ({
@@ -128,7 +129,7 @@ describe("EnvModal", () => {
     await waitFor(() => screen.getByTestId("env-editor"));
     fireEvent.change(screen.getByTestId("env-editor"), { target: { value: "FOO=bar\n" } });
     fireEvent.click(screen.getByRole("button", { name: /Create/i }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=bar\n"));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=bar\n", undefined));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -139,7 +140,7 @@ describe("EnvModal", () => {
     await waitFor(() => screen.getByTestId("env-editor"));
     fireEvent.change(screen.getByTestId("env-editor"), { target: { value: "FOO=updated\n" } });
     fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=updated\n"));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=updated\n", undefined));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -230,7 +231,7 @@ describe("EnvModal", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: /Save Anyway/i }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=a\nFOO=b\n"));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=a\nFOO=b\n", undefined));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -243,7 +244,7 @@ describe("EnvModal", () => {
     await waitFor(() => screen.getByTestId("env-editor-raw"));
     fireEvent.change(screen.getByTestId("env-editor-raw"), { target: { value: "FOO=a\nBAR=b\n" } });
     fireEvent.click(screen.getByRole("button", { name: /^Save$/i }));
-    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=a\nBAR=b\n"));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith("FOO=a\nBAR=b\n", undefined));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -358,11 +359,7 @@ describe("EnvModal", () => {
   });
 
   it("shows error alert when findEnvFiles spawn fails", async () => {
-    mockSpawn.mockImplementation(() => ({
-      stream() { return this; },
-      then() { return Promise.reject(new Error("spawn failed")); },
-      catch(fn: (e: unknown) => void) { Promise.resolve().then(() => fn(new Error("spawn failed"))); return this; },
-    }));
+    mockSpawn.mockImplementation(() => mockProcess("", "spawn failed"));
     render(<EnvModal stack={stack} onClose={vi.fn()} />);
     await waitFor(() => expect(screen.getByText(/Could not read file/i)).toBeInTheDocument());
   });
