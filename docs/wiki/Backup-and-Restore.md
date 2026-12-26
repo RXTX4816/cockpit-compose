@@ -4,6 +4,8 @@ Cockpit Compose lets you archive a stack's directory to a `.bak.tar.gz` file and
 
 ---
 
+> **Backups made with versions up to 1.0.1 can be incomplete** if the stack had files only root can read. Update and make new ones. See [Troubleshooting](Troubleshooting#data-loss-in-versions-up-to-101-please-update).
+
 ## Creating a backup
 
 Open the **⋮ more** menu on any running or stopped stack row and click **Backup**.
@@ -42,7 +44,13 @@ Open the **⋮ more** menu on any running or stopped stack row and click **Backu
 
 - On success: a green **Backup created** alert appears showing the full path of the archive.
 - If tar exits with warnings (for example, permission-denied on `.ssh` or similar unreadable paths) but still wrote the archive: a green success alert is shown alongside an amber warning with the tar message. The archive is still usable.
-- On failure (archive not created): a red error alert shows the reason.
+- On failure (archive not created): a red error alert shows the reason. The archive only gets its final name once it is complete, so a failed backup never leaves a partial file under that name.
+
+### Who can read the archive
+
+An archive can contain secrets from your `.env` files, so only its owner can read it (mode `0600`). It belongs to you if both the stack's folder and the destination folder are yours, otherwise to root.
+
+In rootful mode, backups are made with Cockpit's administrative access, so files your containers wrote as root are included. With administrative access turned off, files you cannot read are left out and the warning above names them.
 
 ---
 
@@ -113,12 +121,19 @@ If the destination directory (after any rename) already exists on disk, a danger
 [✓] I understand this will write to /etc/docker/compose/myapp-restored
 ```
 
+What happens to the existing directory depends on the name:
+
+- **Restored under a new name:** the existing directory is replaced by the one from the backup.
+- **Restored under its original name:** the files from the backup are written over the existing ones. Files the backup does not contain stay, because backups leave out subdirectories unless you include them.
+
+If the directory only appears after the check, or cannot be checked at all, the restore stops before it writes anything.
+
 ### Step 3 — Restore
 
 Click **Restore**. The restore process:
 
-1. Extracts the archive into a temporary directory.
-2. Renames the extracted folder to the final target name (if a rename is needed).
+1. Extracts the archive, by way of a temporary directory if the stack gets a new name. With administrative access on, files get back the owner and permissions they had when the backup was made.
+2. Moves the extracted folder to the final target name (if a rename is needed).
 3. Updates the `name:` field in the compose file to match the restored name (if renamed).
 4. Adds the stack to the **Stopped / offline stacks** list.
 

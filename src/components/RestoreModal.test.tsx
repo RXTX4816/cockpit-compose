@@ -44,7 +44,7 @@ function setupDefaultMocks() {
   vi.stubGlobal("cockpit", {
     spawn: vi.fn().mockImplementation((args: string[]) => {
       // ls -d check: fail (path doesn't exist) by default
-      if (args[0] === "ls") return mockProcess("", "No such file");
+      if (args[0] === "ls") return mockProcess("", "ls: cannot access: No such file or directory");
       if (args[0] === "mv") return mockProcess("");
       if (args[0] === "mktemp") return mockProcess("/tmp/restore-test\n");
       if (args[0] === "rm") return mockProcess("");
@@ -195,6 +195,41 @@ describe("RestoreModal — validation phase", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Restore$/i })).not.toBeDisabled()
     );
+  });
+});
+
+describe("RestoreModal — target cannot be checked", () => {
+  const selectArchive = async () => {
+    render(<RestoreModal existingStacks={existingStacks} defaultScanDir="/home/user/stacks" onClose={vi.fn()} onRestored={vi.fn()} />);
+    await waitFor(() => screen.getByText(/myapp-2026-06-12/));
+    fireEvent.click(screen.getByRole("radio"));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Restore$/i })).not.toBeDisabled());
+  };
+
+  it("extracts nothing and shows the error", async () => {
+    vi.stubGlobal("cockpit", {
+      spawn: vi.fn().mockImplementation((args: string[]) =>
+        args[0] === "ls" ? mockProcess("", "ls: cannot access: Permission denied") : mockProcess("")),
+    });
+    await selectArchive();
+    fireEvent.click(screen.getByRole("button", { name: /^Restore$/i }));
+    await waitFor(() => expect(screen.getByText(/Permission denied/)).toBeInTheDocument());
+    expect(mockExtractArchive).not.toHaveBeenCalled();
+  });
+
+  it("asks for the overwrite confirmation when the folder only turns up during the restore", async () => {
+    let present = false;
+    vi.stubGlobal("cockpit", {
+      spawn: vi.fn().mockImplementation((args: string[]) => {
+        if (args[0] !== "ls") return mockProcess("");
+        return present ? mockProcess("/home/user/stacks/myapp") : mockProcess("", "ls: cannot access: No such file or directory");
+      }),
+    });
+    await selectArchive();
+    present = true;
+    fireEvent.click(screen.getByRole("button", { name: /^Restore$/i }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /I understand/i })).toBeInTheDocument());
+    expect(mockExtractArchive).not.toHaveBeenCalled();
   });
 });
 
@@ -383,7 +418,7 @@ describe("RestoreModal — restore execution", () => {
     const spawnMock = vi.fn().mockImplementation((args: string[]) => {
       if (args[0] === "ls" && (args[args.length - 1] ?? "").endsWith("otherapp"))
         return mockProcess(args[args.length - 1] ?? "");
-      if (args[0] === "ls") return mockProcess("", "No such file");
+      if (args[0] === "ls") return mockProcess("", "ls: cannot access: No such file or directory");
       if (args[0] === "mktemp") return mockProcess("/tmp/restore-test\n");
       if (args[0] === "mv") return mockProcess("");
       if (args[0] === "rm") return mockProcess("");
@@ -412,11 +447,9 @@ describe("RestoreModal — restore execution", () => {
     expect(mockExtractArchive).toHaveBeenCalledWith(
       expect.any(String),
       "/tmp/restore-test",
+      "try",
     );
-    expect(mockExtractArchive).not.toHaveBeenCalledWith(
-      expect.any(String),
-      "/home/user/stacks",
-    );
+    expect(mockExtractArchive).toHaveBeenCalledOnce();
   });
 });
 
@@ -643,7 +676,7 @@ describe("RestoreModal — restore with name update in compose file", () => {
       const path = args[args.length - 1] ?? "";
       // Only the extracted source path (ends with "otherapp") should exist
       if (args[0] === "ls" && path.endsWith("otherapp")) return mockProcess(path);
-      if (args[0] === "ls") return mockProcess("", "No such file");
+      if (args[0] === "ls") return mockProcess("", "ls: cannot access: No such file or directory");
       if (args[0] === "mktemp") return mockProcess("/tmp/restore-test\n");
       if (args[0] === "mv") return mockProcess("");
       if (args[0] === "rm") return mockProcess("");
@@ -674,6 +707,7 @@ describe("RestoreModal — restore with name update in compose file", () => {
     expect(mockSaveComposeFile).toHaveBeenCalledWith(
       "/tmp/restore-test/otherapp/docker-compose.yml",
       expect.stringContaining("name: otherapp-restored"),
+      "try",
     );
   });
 });
@@ -715,7 +749,7 @@ describe("RestoreModal — target-exists path correctness (regression)", () => {
         const path = args[args.length - 1] ?? "";
         // Only the extraction dir "otherapp" exists; the rename dest "otherapp-restored" does not.
         if (args[0] === "ls" && path.endsWith("otherapp")) return mockProcess(path);
-        if (args[0] === "ls") return mockProcess("", "No such file");
+        if (args[0] === "ls") return mockProcess("", "ls: cannot access: No such file or directory");
         if (args[0] === "mv") return mockProcess("");
         if (args[0] === "cat") return mockProcess("services:\n");
         return mockProcess("");
@@ -747,7 +781,7 @@ describe("RestoreModal — target-exists path correctness (regression)", () => {
         const path = args[args.length - 1] ?? "";
         // The rename dest "otherapp-restored" already exists; extraction dir "otherapp" does not.
         if (args[0] === "ls" && path.endsWith("otherapp-restored")) return mockProcess(path);
-        if (args[0] === "ls") return mockProcess("", "No such file");
+        if (args[0] === "ls") return mockProcess("", "ls: cannot access: No such file or directory");
         if (args[0] === "mv") return mockProcess("");
         if (args[0] === "cat") return mockProcess("services:\n");
         return mockProcess("");

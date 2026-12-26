@@ -21,7 +21,7 @@ import { CodeBranchIcon, CubesIcon, PencilAltIcon } from "@patternfly/react-icon
 import { type ComposeStack, COMPOSE_TEMPLATES, type ComposeTemplate, makeTempDir, fetchComposeFromGit, removeDirectory, isRootlessMode } from "../api";
 import { type DownedStack } from "../hooks/useDownedStacksScan";
 import { inferComposeRoot } from "./DownedStacksSection";
-import { createStackFiles } from "../api";
+import { createStackFiles, directoryHasFiles } from "../api";
 import { YamlEditor } from "./YamlEditor";
 import "./CreateStackModal.css";
 
@@ -152,17 +152,17 @@ export function CreateStackModal({ stacks, onClose, onCreated }: Props) {
     setCheckingDir(true);
     const targetDir = `${composeDir.trim()}/${stackName.trim()}`;
     try {
-      const lsOutput = await drainProcess(cockpit.spawn(["ls", "-A", "--", targetDir], { err: "message" }));
-      if (lsOutput.trim() !== "") {
+      if (await directoryHasFiles(targetDir)) {
         setSetupError(t("create_modal.error_dir_exists", { dir: targetDir }));
-        setCheckingDir(false);
         return;
       }
-    } catch {
-      // ls failed → dir does not exist, fine to proceed
+      setStep("detail");
+    } catch (ex: unknown) {
+      // Not knowing what is in there is no licence to write over it.
+      setSetupError(ex instanceof Error ? ex.message : String(ex));
+    } finally {
+      setCheckingDir(false);
     }
-    setCheckingDir(false);
-    setStep("detail");
   }, [composeDir, stackName, t]);
 
   const handleFetchGit = useCallback(async () => {
