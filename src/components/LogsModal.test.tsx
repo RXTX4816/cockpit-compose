@@ -478,7 +478,7 @@ describe("LogsModal", () => {
     const mockReplace = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("cockpit", {
       spawn: vi.fn(() => mockProcess("")), // the mkdir -p of ~/Downloads
-      file: vi.fn().mockReturnValue({ replace: mockReplace }),
+      file: vi.fn().mockReturnValue({ read: vi.fn().mockResolvedValue(null), replace: mockReplace }),
       user: vi.fn().mockResolvedValue({ id: 1000, name: "tok", home: "/home/tok" }),
     });
     mockUseLogStream.mockReturnValue({
