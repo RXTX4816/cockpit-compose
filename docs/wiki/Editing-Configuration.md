@@ -108,11 +108,13 @@ The env file editor works similarly to the YAML editor:
 
 ### Creating a new env file
 
-If the stack doesn't have a `.env` file, the editor opens with an empty document. Add your variables in `KEY=value` format and click **Create** to write the file to disk.
+If the stack doesn't have a `.env` file, the editor opens with an empty document. Add your variables in `KEY=value` format and click **Create** to write the file to disk. Because env files usually hold secrets, a new one is readable by its owner only (mode `0600`).
 
 ### Editing an existing env file
 
 Click the **🔒 Edit** button to enter edit mode. Make your changes and click **Save**. The env file editor does not have a snapshots feature.
+
+Saving a compose or env file keeps its owner and permissions. Versions up to 1.0.1 reset them, see [Troubleshooting](Troubleshooting).
 
 ---
 

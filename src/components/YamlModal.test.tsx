@@ -5,15 +5,14 @@ import { mockSpawn } from "../test/setup";
 import { mockProcess } from "../test/helpers";
 import type { ComposeStack } from "../api";
 
-const { mockComposeFileSuperuser, mockRemoveFile, mockListYamlFilesInDir } = vi.hoisted(() => ({
-  mockComposeFileSuperuser: vi.fn().mockResolvedValue(undefined),
-  mockRemoveFile: vi.fn().mockResolvedValue(undefined),
+const { mockRemoveStackFile, mockListYamlFilesInDir } = vi.hoisted(() => ({
+  mockRemoveStackFile: vi.fn().mockResolvedValue(undefined),
   mockListYamlFilesInDir: vi.fn(),
 }));
 
 vi.mock("../api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api")>();
-  return { ...actual, composeFileSuperuser: mockComposeFileSuperuser, removeFile: mockRemoveFile, listYamlFilesInDir: mockListYamlFilesInDir };
+  return { ...actual, removeStackFile: mockRemoveStackFile, listYamlFilesInDir: mockListYamlFilesInDir };
 });
 
 vi.mock("./YamlEditor", () => ({
@@ -35,12 +34,20 @@ vi.mock("../hooks/useSnapshots", () => ({
 }));
 
 const mockCockpitFile = vi.fn();
+// The file holds whatever the test makes `cat` print.
+const readViaSpawn = async () => {
+  let out = "";
+  const proc = mockSpawn(["cat"]);
+  proc.stream((d: string) => { out += d; });
+  await proc;
+  return out;
+};
+
 beforeEach(() => {
   mockSpawn.mockReset();
-  mockComposeFileSuperuser.mockReset().mockResolvedValue(undefined);
-  mockRemoveFile.mockReset().mockResolvedValue(undefined);
+  mockRemoveStackFile.mockReset().mockResolvedValue(undefined);
   mockListYamlFilesInDir.mockReset().mockReturnValue(mockProcess(""));
-  mockCockpitFile.mockReset().mockReturnValue({ replace: vi.fn().mockResolvedValue(undefined) });
+  mockCockpitFile.mockReset().mockReturnValue({ read: readViaSpawn, replace: vi.fn().mockResolvedValue(undefined) });
   vi.stubGlobal("cockpit", { spawn: mockSpawn, file: mockCockpitFile });
 });
 
@@ -278,12 +285,10 @@ describe("YamlModal", () => {
 
   it("Save with no changes exits editing without saving", async () => {
     mockSpawn.mockImplementation(() => mockProcess(composeContent));
-    // readComposeFile() now tries cockpit.file() first (this test's default mock has no
-    // `read`, so it falls back to the mockSpawn-based `cat` above) — that's an expected read,
-    // not a save, so assert on the write side (replace) specifically rather than on
-    // cockpit.file() having been called at all.
+    // Opening the editor reads through cockpit.file() too, so assert on the write side (replace)
+    // rather than on cockpit.file() having been called at all.
     const replace = vi.fn().mockResolvedValue(undefined);
-    mockCockpitFile.mockReturnValue({ replace });
+    mockCockpitFile.mockReturnValue({ read: readViaSpawn, replace });
     render(<YamlModal stack={stack} onClose={vi.fn()} />);
     await waitFor(() => screen.getByRole("button", { name: /Edit/i }));
     fireEvent.click(screen.getByRole("button", { name: /Edit/i }));
@@ -407,7 +412,7 @@ describe("YamlModal — add file", () => {
 
   it("Create file with valid name writes file and calls onFileAdded", async () => {
     const mockReplace = vi.fn().mockResolvedValue(undefined);
-    mockCockpitFile.mockReturnValue({ replace: mockReplace });
+    mockCockpitFile.mockReturnValue({ read: readViaSpawn, replace: mockReplace });
     mockSpawn.mockImplementation(() => mockProcess(composeContent));
     const onFileAdded = vi.fn();
     render(<YamlModal stack={stack} onClose={vi.fn()} onFileAdded={onFileAdded} />);
@@ -480,10 +485,10 @@ describe("YamlModal — delete file", () => {
     await waitFor(() => screen.getByText(/Delete prod\.yml\?/i));
     fireEvent.click(screen.getByText("Cancel"));
     await waitFor(() => expect(screen.queryByText(/Delete prod\.yml\?/i)).toBeNull());
-    expect(mockRemoveFile).not.toHaveBeenCalled();
+    expect(mockRemoveStackFile).not.toHaveBeenCalled();
   });
 
-  it("confirming delete calls removeFile and onFileRemoved", async () => {
+  it("confirming delete calls removeStackFile and onFileRemoved", async () => {
     mockSpawn.mockImplementation(() => mockProcess(composeContent));
     const onFileRemoved = vi.fn();
     render(<YamlModal stack={multiFileStack} onClose={vi.fn()} onFileRemoved={onFileRemoved} />);
@@ -498,7 +503,7 @@ describe("YamlModal — delete file", () => {
       fireEvent.click(within(confirmDialog).getByText("Delete file"));
     });
     await waitFor(() => {
-      expect(mockRemoveFile).toHaveBeenCalledWith("/path/prod.yml");
+      expect(mockRemoveStackFile).toHaveBeenCalledWith("/path/prod.yml");
       expect(onFileRemoved).toHaveBeenCalledWith("/path/prod.yml");
     });
   });

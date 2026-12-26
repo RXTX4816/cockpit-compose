@@ -28,11 +28,16 @@ export interface PodmanVolumeJson {
   Mountpoint: string;
 }
 
-export function makeFakeProcess(work: () => Promise<string>): CockpitProcess {
+/**
+ * Presents async work as a process. Its result is streamed once it is done; work that can fail
+ * after producing usable output hands that over with `emit` before it throws.
+ */
+export function makeFakeProcess(work: (emit: (d: string) => void) => Promise<string>): CockpitProcess {
   const callbacks: ((d: string) => void)[] = [];
   let res!: (v: string) => void, rej!: (e: unknown) => void;
   const p = new Promise<string>((r, e) => { res = r; rej = e; });
-  void work().then(out => { for (const cb of callbacks) cb(out); res(out); }).catch(rej);
+  const emit = (d: string) => { for (const cb of callbacks) cb(d); };
+  void work(emit).then(out => { emit(out); res(out); }).catch(rej);
   return Object.assign(p, {
     stream(cb: (d: string) => void): CockpitProcess { callbacks.push(cb); return this as unknown as CockpitProcess; },
     close() {},

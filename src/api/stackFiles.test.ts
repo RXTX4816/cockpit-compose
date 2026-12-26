@@ -8,7 +8,7 @@ vi.mock("./files", async (importOriginal) => {
 });
 
 import { saveComposeFile, saveSnapshot, createDirectory } from "./files";
-import { saveStackFile, addStackFile, createStackFiles } from "./stackFiles";
+import { saveStackFile, addStackFile, createStackFiles, removeStackFile } from "./stackFiles";
 
 const replace = vi.fn();
 
@@ -41,6 +41,12 @@ describe("stack file writes decide their own escalation", () => {
   it("addStackFile writes the new file", async () => {
     await addStackFile(["/srv/a/compose.yml"], "/srv/a/override.yml", "x");
     expect(saveComposeFile).toHaveBeenCalledWith("/srv/a/override.yml", "x", undefined);
+  });
+
+  it.each([["1000\n", undefined], ["0\n", "try"]])("removeStackFile deletes as the owner (uid %j)", async (uid, superuser) => {
+    mockSpawn.mockImplementation(() => mockProcess(uid));
+    await removeStackFile("/srv/a/override.yml");
+    expect(mockSpawn).toHaveBeenLastCalledWith(["rm", "--", "/srv/a/override.yml"], expect.objectContaining({ superuser }));
   });
 
   it("createStackFiles creates the directory and writes every file", async () => {
