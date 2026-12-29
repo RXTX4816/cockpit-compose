@@ -39,6 +39,8 @@ test('Events modal streams real container lifecycle events, not just a static ta
     );
 
     await expect(modal.getByText('start', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+    const started = modal.locator('.em-row').filter({ has: page.getByText('start', { exact: true }) }).first();
+    await expect(started.getByRole('cell').nth(3)).toHaveText('gotify');
 
     await modal.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect(modal.getByRole('button', { name: 'Stream events' })).toBeVisible();

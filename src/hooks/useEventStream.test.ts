@@ -35,6 +35,37 @@ describe("useEventStream", () => {
     expect(result.current.events[1].action).toBe("stop");
   });
 
+  it("reads service and attributes from Docker Compose events", async () => {
+    const line = JSON.stringify({
+      action: "kill", attributes: { image: "busybox", name: "myapp-web-1", signal: "15" },
+      id: "38c1", service: "web", time: "2026-12-29T20:09:46.008Z", type: "container",
+    });
+    mockSpawn.mockReturnValue(mockProcess(`${line}\n`));
+    const { result } = renderHook(() => useEventStream("myapp"));
+    act(() => { result.current.start(); });
+    await waitFor(() => expect(result.current.events).toHaveLength(1));
+    expect(result.current.events[0].actor).toEqual({
+      ID: "38c1",
+      Attributes: { image: "busybox", name: "myapp-web-1", signal: "15", "com.docker.compose.service": "web" },
+    });
+  });
+
+  it("reads service and attributes from Podman events", async () => {
+    const line = JSON.stringify({
+      ID: "736c", Image: "busybox", Name: "myapp-web-1", Status: "create", time: 1798568201, Type: "container",
+      Attributes: { "com.docker.compose.project": "myapp", "com.docker.compose.service": "web" },
+    });
+    mockSpawn.mockReturnValue(mockProcess(`${line}\n`));
+    const { result } = renderHook(() => useEventStream("myapp"));
+    act(() => { result.current.start(); });
+    await waitFor(() => expect(result.current.events).toHaveLength(1));
+    expect(result.current.events[0].action).toBe("create");
+    expect(result.current.events[0].actor).toEqual({
+      ID: "736c",
+      Attributes: { name: "myapp-web-1", "com.docker.compose.project": "myapp", "com.docker.compose.service": "web" },
+    });
+  });
+
   it("skips malformed JSON lines", async () => {
     mockSpawn.mockReturnValue(mockProcess(`not-json\n${event1}\n`));
     const { result } = renderHook(() => useEventStream("myapp"));

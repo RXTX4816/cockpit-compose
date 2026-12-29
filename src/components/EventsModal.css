@@ -27,6 +27,8 @@
 
 .em-table {
   width: 100%;
+  /* The dialog's own setting lets columns shrink until words break. */
+  overflow-wrap: break-word;
   border-collapse: collapse;
   font-size: var(--pf-t--global--font--size--sm);
   font-family: var(--pf-t--global--font--family--mono);

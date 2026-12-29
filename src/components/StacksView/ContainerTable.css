@@ -1,16 +1,17 @@
 .ct-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  /* The columns live here, so header and rows line up and fit the longest translation. */
+  display: grid;
+  grid-template-columns: 7rem 10rem minmax(0, 1fr) max-content max-content;
+  gap: 0.25rem 0.75rem;
   border-left: 2px solid var(--pf-t--global--border--color--default);
   padding-left: 0.75rem;
 }
 
 .ct-header {
   display: grid;
-  grid-template-columns: 7rem 10rem 1fr 3rem auto;
-  gap: 0.75rem;
-  padding: 0.2rem 0 0.35rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  padding: 0.2rem 0.4rem 0.35rem;
   font-size: var(--pf-t--global--font--size--sm);
   font-weight: 600;
   color: var(--pf-t--global--text--color--subtle);
@@ -20,8 +21,8 @@
 
 .ct-row {
   display: grid;
-  grid-template-columns: 7rem 10rem 1fr 3rem auto;
-  gap: 0.75rem;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   padding: 0.35rem 0.4rem;
   border-radius: 4px;

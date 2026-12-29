@@ -68,7 +68,8 @@ export function StatsCell({ stackName, status }: StatsCellProps) {
         </div>
       )}
       {ports.length === 0 && !stats && (
-        <Spinner size="sm" />
+        // Only running stacks have values to wait for; a paused one would load forever.
+        status === "paused" ? <span className="sc-empty">—</span> : <Spinner size="sm" />
       )}
     </div>
   );
