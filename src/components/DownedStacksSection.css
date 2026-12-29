@@ -1,12 +1,30 @@
-.dss-import-bar {
-  margin-top: 1rem;
+.dss-modal .dss-modal-body {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow: hidden;
 }
 
-.dss-prune-btn {
-  margin-left: auto;
+.dss-modal .dss-modal-body > * {
+  flex: none;
+}
+
+/* The scan bar and the selection stay put while the list scrolls. */
+.dss-modal .dss-modal-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.dss-hint {
+  color: var(--pf-t--global--text--color--subtle, #6a6e73);
+}
+
+/* Bottom right like the other toasts, but clear of the action bar it points to. */
+.dss-toast-group.pf-v6-c-alert-group.pf-m-toast {
+  inset-block: auto 8rem;
+  inset-inline-end: 1.5rem;
+  max-width: 480px;
 }
 
 .dss-bulk-bar {
@@ -189,31 +207,6 @@
   padding-inline: 1.25rem;
 }
 
-.dss-separator {
-  position: relative;
-  display: flex;
-  align-items: center;
-  margin-top: 0.75rem;
-  margin-bottom: -1px;
-}
-
-.dss-separator::before,
-.dss-separator::after {
-  content: "";
-  flex: 1;
-  border-top: 1px dashed var(--pf-t--global--border--color--default, #d2d2d2);
-}
-
-.dss-separator-label {
-  padding: 0 0.75rem;
-  font-size: var(--pf-t--global--font--size--sm, 0.75rem);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--pf-t--global--text--color--subtle, #6a6e73);
-  white-space: nowrap;
-}
-
 /* Outer frame shared by all dss content states */
 .dss-list-wrapper {
   border: 1px solid var(--pf-t--global--border--color--default, #d2d2d2);
@@ -310,14 +303,6 @@
   color: var(--pf-t--global--color--status--warning--default, #f0ab00);
   white-space: nowrap;
   cursor: default;
-}
-
-/* ── Minimal import bar — icon-only ────────────────────────────────── */
-.dss-minimal-bar {
-  margin-top: 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
 }
 
 /* ── Minimal scan bar ────────────────────────────────────────────────── */
@@ -568,15 +553,6 @@
   display: flex;
   align-items: center;
   gap: 0.1rem;
-}
-
-/* ── Unix downed section ───────────────────────────────────────────── */
-.dss-unix-bar {
-  margin-top: 1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-family: "JetBrains Mono", "Fira Code", "Courier New", monospace;
 }
 
 .dss-unix-list {

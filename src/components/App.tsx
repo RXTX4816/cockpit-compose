@@ -10,6 +10,7 @@ import { BackgroundTasksDrawer } from "./BackgroundTasksDrawer";
 import { detectComposeCommand, detectDockerMode, type Runtime } from "../api";
 import { type Layout, LAYOUT_KEY } from "../lib/layout";
 import "./layouts.css";
+import "./App.css";
 
 export function App() {
   const { t } = useTranslation();
@@ -37,8 +38,8 @@ export function App() {
 
   return (
     <BackgroundTasksProvider>
-      <div data-layout={layout}>
-        <PluginPage footer={<AppFooter runtime={runtime} />}>
+      <div className="cc-app" data-layout={layout}>
+        <PluginPage className="cc-page" footer={<AppFooter runtime={runtime} />}>
           <ErrorBoundary fallbackTitle={t("error_boundary.load_stacks_error")}>
             <StacksView
               onRuntimeChange={setRuntime}

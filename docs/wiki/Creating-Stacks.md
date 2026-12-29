@@ -4,7 +4,7 @@ The Create Stack modal lets you create a new `docker-compose.yml` file on your s
 
 ## Opening the modal
 
-Click the **Create** button in the **Stopped / offline stacks** section at the bottom of the dashboard.
+Click the **Create** button in the bar at the bottom of the dashboard.
 
 ## Step 1 — Setup
 
@@ -142,4 +142,4 @@ You can proceed despite warnings if you understand them. Errors should generally
 
 ## After creating
 
-The new stack folder and `docker-compose.yml` are written to disk. The stack appears in the **Stopped / offline stacks** section. Click **Up** to bring it online.
+The new stack folder and `docker-compose.yml` are written to disk. The stack appears in the **Downed stacks** dialog. Click **Up** to bring it online.

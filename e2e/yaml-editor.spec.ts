@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { closeUpProgress, downStack, ensureDown, openYamlEditor, stackRow, upStack, yamlEditorContent } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedDialog, downStack, ensureDown, openDowned, openYamlEditor, stackRow, upStack, yamlEditorContent } from './helpers/stacks';
 import { engineCli, sshExec } from './helpers/vm';
 
 test.describe('basic editor behavior (gotify, pre-opened in edit mode)', () => {
@@ -32,9 +32,10 @@ test.describe('basic editor behavior (gotify, pre-opened in edit mode)', () => {
     await expect(page.getByRole('button', { name: 'Save' })).not.toBeVisible();
   });
 
-  test('closing the modal returns to the main view', async ({ pluginPage: page }) => {
+  test('closing the modal returns to the downed stacks, and closing those to the main view', async ({ pluginPage: page }) => {
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-    await expect(page.getByRole('dialog')).not.toBeVisible();
+    await closeReturnedDowned(page);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Compose Stacks', exact: true })).toBeVisible();
   });
 });
@@ -52,6 +53,7 @@ test.describe('basic editor behavior (gotify, pre-opened in edit mode)', () => {
 test('Multi-file tabs show each file\'s own real content, not shared/stale content', async ({ pluginPage: page }) => {
   test.setTimeout(60_000);
   await baseData(page);
+  await openDowned(page);
   const multiFileCard = page.locator('[data-status="down"]').filter({ has: page.locator('#dss-name-multi-file') });
   await expect(multiFileCard).toBeVisible({ timeout: 10000 });
   // Not using openYamlEditor() here: its force:true click proved flaky
@@ -59,6 +61,7 @@ test('Multi-file tabs show each file\'s own real content, not shared/stale conte
   // but no dialog opened, repeatably) — a plain click, which waits for real
   // actionability instead of skipping the check, was reliable instead.
   await multiFileCard.getByRole('button', { name: 'Edit compose file' }).click();
+  await expect(downedDialog(page)).toHaveCount(0, { timeout: 10000 });
   const modal = page.getByRole('dialog');
   await expect(modal).toBeVisible({ timeout: 10000 });
 

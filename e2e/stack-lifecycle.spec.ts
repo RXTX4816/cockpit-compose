@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { closeUpProgress, downedCard, downStack, ensureDown, stackRow, upStack, withRunningStack } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedCard, downStack, ensureDown, openDowned, stackRow, upStack, withRunningStack } from './helpers/stacks';
 import { engineCli, sshExec } from './helpers/vm';
 
 // Uses gotify (always pre-staged, always down at VM boot). afterEach forces
@@ -40,6 +40,7 @@ test('Start with a profile selected only starts that profile\'s services, not ev
   await baseData(page);
   await ensureDown(page, 'profiles');
 
+  await openDowned(page);
   await downedCard(page, 'profiles').getByRole('button', { name: 'Up', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: /Confirm up.*profiles/ });
   await expect(confirm.getByRole('checkbox', { name: 'dev' })).toBeVisible();
@@ -47,6 +48,7 @@ test('Start with a profile selected only starts that profile\'s services, not ev
   await confirm.getByRole('button', { name: 'Up', exact: true }).click();
   const progress = page.getByRole('dialog', { name: /^Up.*profiles/ });
   await closeUpProgress(progress);
+  await closeReturnedDowned(page);
   await expect(stackRow(page, 'profiles')).toHaveAttribute('data-status', /running|partial/, { timeout: 20000 });
 
   // Real effect: Stack Info shows `debug` (profile: dev) running, `monitoring`

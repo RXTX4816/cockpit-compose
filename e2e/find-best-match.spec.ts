@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData, dismissStartupPodmanPrompt, COMPOSE_DIR } from './helpers/base';
-import { downStack, ensureNoRunningStacks, stackRow, upStack, ensureDown } from './helpers/stacks';
+import { downStack, ensureDown, ensureNoRunningStacks, openDowned, stackRow, upStack } from './helpers/stacks';
 
 // Wave 5 (#227): "Find best match" (actions.find_best_match) infers the compose
 // root from the directories of stacks the runtime already knows about, so the
@@ -32,6 +32,7 @@ test('Find best match infers the real compose root from a running stack, and sca
 
   // Clear the directory field first so a resolved value is unambiguously the
   // button's doing and not left over from baseData()'s scan.
+  await openDowned(page);
   const scanInput = page.getByLabel('Compose directory');
   await scanInput.fill('/tmp');
 
@@ -56,6 +57,7 @@ test('Find best match is unavailable with no running stacks to infer from', asyn
   // so any stack an earlier spec left up keeps it enabled and this assertion fails on
   // what ran before it. Downing gotify alone was not enough.
   await ensureNoRunningStacks(page);
+  await openDowned(page);
 
   const button = page.getByRole('button', { name: FIND_BEST_MATCH }).first();
   await expect(button).toBeDisabled();

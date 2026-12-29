@@ -1,23 +1,25 @@
 # Importing Stacks
 
-The **Stopped / offline stacks** section at the bottom of the dashboard shows compose files that exist on disk but whose containers are not running. You can import them by scanning a directory, then manage or start them directly from the UI.
+The **Downed stacks** dialog shows compose files that exist on disk but whose containers are not running. You can find them by scanning a directory, then manage or start them directly from the UI.
 
-## The Stopped section
+## The Downed stacks dialog
+
+Click **Downed stacks** in the bar at the bottom of the dashboard. The scan controls stay at the top while the list below them scrolls.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Stopped / offline stacks                                    │
-│  [Create]  [▼ Import]  [Restore]           [Prune images]    │
-├────────────────────────────────────────────────────────────┤
+│  Downed stacks                                         [✕]   │
+│  [Best match] [/etc/docker/compose ] Depth: [−] 2 [+] [Scan] │
+├──────────────────────────────────────────────────────────────┤
 │  myapp   ● down   /etc/docker/compose/myapp/compose.yml      │
 │                    [↑ Up]  [Edit]  [Backup]  [✕ Delete]      │
-├────────────────────────────────────────────────────────────┤
+├──────────────────────────────────────────────────────────────┤
 │  oldsite  ● down  /etc/docker/compose/oldsite/compose.yml    │
 │                    [↑ Up]  [Edit]  [Backup]  [✕ Delete]      │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-The toolbar above the list also has **Restore** (see [Backup and Restore](Backup-and-Restore)) and, pinned to the right edge, **Prune images** — a host-wide unused-image cleanup that isn't limited to these stacks (see [Global image prune](Prune-Resources#global-image-prune-all-stacks)).
+Stacks you take down yourself appear here too, without a scan. An action such as **Up** or **Edit** opens its own dialog in place of this one; closing it brings you back to the list with your results and selection kept.
 
 Each row shows:
 
@@ -37,13 +39,7 @@ Cockpit Compose does not automatically scan your entire filesystem. You tell it 
 
 ### Steps
 
-1. Click the **▼ Import** button to expand the import controls.
-
-   ```
-   ┌─────────────────────────────────────────────────────────────────┐
-   │  [Best match]  [/etc/docker/compose      ]  Depth: [−] 2 [+]  [Scan] │
-   └─────────────────────────────────────────────────────────────────┘
-   ```
+1. Click **Downed stacks** at the bottom of the dashboard. The scan controls are at the top of the dialog.
 
 2. Optionally click **Best match** to auto-fill the directory path with the best guess based on where your active stacks are stored (disabled if no active stacks are running).
 
@@ -127,7 +123,7 @@ If deleting fails with a permission error (for example, files owned by root), th
 
 Click **Yes, delete** to confirm. The file (or folder) is deleted and the stack disappears from the list.
 
-> **Note:** Delete only removes files from disk. It does not stop running containers. If you want to stop containers first, use **Down** from the running stacks section before deleting.
+> **Note:** Delete only removes files from disk. It does not stop running containers. If you want to stop containers first, use **Down** in the main stack list before deleting.
 
 ## Selecting multiple downed stacks and bulk Up
 

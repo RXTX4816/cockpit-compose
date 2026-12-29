@@ -56,12 +56,11 @@ In rootful mode, backups are made with Cockpit's administrative access, so files
 
 ## Restoring from a backup
 
-The **Restore** button is in the **Stopped / offline stacks** section at the bottom of the dashboard.
+The **Restore** button is in the bar at the bottom of the dashboard.
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│  Stopped / offline stacks                              │
-│  [Create]  [▼ Import]  [Restore]                       │
+│  [Create]  [Downed stacks]  [Restore]   [Prune images] │
 └────────────────────────────────────────────────────────┘
 ```
 
@@ -135,7 +134,7 @@ Click **Restore**. The restore process:
 1. Extracts the archive, by way of a temporary directory if the stack gets a new name. With administrative access on, files get back the owner and permissions they had when the backup was made.
 2. Moves the extracted folder to the final target name (if a rename is needed).
 3. Updates the `name:` field in the compose file to match the restored name (if renamed).
-4. Adds the stack to the **Stopped / offline stacks** list.
+4. Adds the stack to the **Downed stacks** dialog.
 
 On success a green **Stack restored** alert appears and the modal's footer switches to a single **Close** button.
 

@@ -138,12 +138,14 @@ test('Run with --rm unchecked leaves the one-off container behind, exited', asyn
     await expect(modal.getByText('Command complete', { exact: false })).toBeVisible({ timeout: 30000 });
     await modal.getByRole('contentinfo').getByRole('button', { name: 'Close' }).click();
 
-    // Real effect: exactly one new exited container exists — the one-off, kept.
-    await expect.poll(exitedCount, { timeout: 20000 }).toBe(before + 1);
+    try {
+      // Real effect: exactly one new exited container exists — the one-off, kept.
+      await expect.poll(exitedCount, { timeout: 20000 }).toBe(before + 1);
+    } finally {
+      // Down leaves a kept one-off behind and then stays open to report it (#345), which
+      // would block the cleanup. So remove it before withRunningStack downs the stack.
+      await sshExec(vm,
+        `${engineCli(vm)} rm -f $(${engineCli(vm)} ps -aq --filter label=com.docker.compose.project=multi --filter status=exited)`).catch(() => {});
+    }
   });
-
-  // withRunningStack's `down` removes project containers, including a kept one-off;
-  // this is a belt-and-braces sweep in case Down was skipped by an earlier failure.
-  await sshExec(vm,
-    `${engineCli(vm)} rm -f $(${engineCli(vm)} ps -aq --filter label=com.docker.compose.project=multi --filter status=exited) 2>/dev/null`).catch(() => {});
 });

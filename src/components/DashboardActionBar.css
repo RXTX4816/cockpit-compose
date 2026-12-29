@@ -1,0 +1,39 @@
+.dab-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--pf-t--global--border--color--default, #d2d2d2);
+}
+
+.dab-bar--minimal {
+  gap: 0.25rem;
+}
+
+.dab-bar--unix {
+  gap: 0.375rem;
+  font-family: "JetBrains Mono", "Fira Code", "Courier New", monospace;
+}
+
+.dab-prune {
+  margin-left: auto;
+}
+
+.dab-count {
+  margin-inline-start: 0.25rem;
+}
+
+/* Amber in every layout, so it can't be taken for one of the blue buttons. */
+.dab-bar .dab-downed-key,
+.dab-bar .dab-downed-key:hover:not(:disabled) {
+  background: var(--pf-t--global--color--status--warning--default, #ffcc17);
+  border-color: var(--pf-t--global--color--status--warning--default, #ffcc17);
+  color: var(--pf-t--global--text--color--status--on-warning--default, #151515);
+  font-weight: 700;
+}
+
+.dab-bar .dab-downed-key:hover:not(:disabled) {
+  background: var(--pf-t--global--color--status--warning--hover, #dca614);
+}

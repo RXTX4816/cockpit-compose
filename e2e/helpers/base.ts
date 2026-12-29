@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { closeDowned, openDowned } from './stacks';
 
 export const COMPOSE_DIR = '/home/test/testcompose';
 
@@ -63,41 +64,36 @@ export async function dismissStartupPodmanPrompt(page: Page) {
 /**
  * Standard test context: logs in (via the pluginPage fixture, already done
  * by the time this runs), clears the podman-only startup prompt if present,
- * imports/scans the pre-staged compose directory, and waits for the scan to
- * complete. Every spec that needs stacks to exist should start from this
- * instead of re-implementing the import/scan flow.
+ * scans the pre-staged compose directory in the downed-stacks dialog, waits for
+ * the scan to complete, and closes the dialog again (openDowned() brings the
+ * results back). Every spec that needs stacks to exist should start from this
+ * instead of re-implementing the scan flow.
  */
 export async function baseData(page: Page): Promise<BaseData> {
   await dismissStartupPodmanPrompt(page);
 
-  // "Import" is an exact match — the empty-state also has an unrelated
-  // "Import existing" link that "Import" (substring) would also match.
-  const importButton = page.getByRole('button', { name: 'Import', exact: true });
   const scanInput = page.getByLabel('Compose directory');
   const firstStackName = page.locator('.dss-stack-name').first();
 
   // On rootless Podman, something keeps resetting DownedStacksSection's
-  // local state for a while after the runtime switch (open-panel toggle,
+  // local state for a while after the runtime switch (open dialog,
   // typed directory, and even an in-flight scan all get wiped mid-flow —
   // see docs/wiki/Podman-Compatibility.md re: rootless warmup/polling).
   // Retrying single steps isn't enough since the reset can land *after* a
   // step succeeds; retry the whole open→fill→submit sequence instead.
   let scanned = false;
   for (let attempt = 0; attempt < 5 && !scanned; attempt++) {
-    const panelOpened = await importButton
-      .click()
-      .then(() => scanInput.waitFor({ timeout: 2000 }))
-      .then(() => true)
-      .catch(() => false);
-    if (!panelOpened) continue;
+    const dialogOpened = await openDowned(page, 5000).then(() => true).catch(() => false);
+    if (!dialogOpened) continue;
 
     await scanInput.fill(COMPOSE_DIR).catch(() => {});
     await scanInput.press('Enter').catch(() => {});
     scanned = await firstStackName.waitFor({ timeout: 4000 }).then(() => true).catch(() => false);
   }
   if (!scanned) {
-    throw new Error('Scan never produced results after retrying the full import flow');
+    throw new Error('Scan never produced results after retrying the full scan flow');
   }
+  await closeDowned(page);
 
   return { page, composeDir: COMPOSE_DIR, stacks: FIXTURE_STACKS };
 }

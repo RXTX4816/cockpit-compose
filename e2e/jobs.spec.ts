@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData, COMPOSE_DIR } from './helpers/base';
-import { closeUpProgress, downStack, downedCard, stackRow, withRunningStack } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedCard, downStack, openDowned, stackRow, withRunningStack } from './helpers/stacks';
 import { engineCli, sshExec } from './helpers/vm';
 
 // Jobs (#326) need Docker Compose >= 5.6.0, which only some VMs ship (arch-* at the time
@@ -87,6 +87,7 @@ test('Up warns about an active scheduled job only while its profile is selected,
   const vm = testInfo.project.name;
   await baseData(page);
 
+  await openDowned(page);
   await downedCard(page, STACK).getByRole('button', { name: 'Up', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: new RegExp(`Confirm up.*${STACK}`) });
   await expect(confirm).toBeVisible();
@@ -102,6 +103,7 @@ test('Up warns about an active scheduled job only while its profile is selected,
 
   await confirm.getByRole('button', { name: 'Up', exact: true }).click();
   await closeUpProgress(page.getByRole('dialog', { name: new RegExp(`^Up.*${STACK}`) }), 90000);
+  await closeReturnedDowned(page);
 
   // Real effect: the service runs, and Up created no container for either job.
   await expect(stackRow(page, STACK)).toHaveAttribute('data-status', /running/, { timeout: 30000 });

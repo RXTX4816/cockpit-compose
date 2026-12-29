@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { loginWithAdminAccess } from './helpers/admin';
 import { baseData, dismissStartupPodmanPrompt } from './helpers/base';
-import { closeUpProgress, downStack, downedCard, ensureDown, stackRow } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedCard, downStack, ensureDown, openDowned, stackRow } from './helpers/stacks';
 
 /**
  * Regression coverage for issue #242 and the follow-on rootful-Podman bugs found while
@@ -117,9 +117,11 @@ test.describe('Docker rootless (fedora-full)', () => {
     // (rootlesskit/slirp4netns) — give it the wider budget this test.setTimeout
     // above already allows for instead.
     await ensureDown(page, 'gotify');
+    await openDowned(page);
     await downedCard(page, 'gotify').getByRole('button', { name: 'Up', exact: true }).click();
     await page.getByRole('dialog', { name: /Confirm up.*gotify/ }).getByRole('button', { name: 'Up', exact: true }).click();
     await closeUpProgress(page.getByRole('dialog', { name: /^Up.*gotify/ }));
+    await closeReturnedDowned(page);
     await expect(stackRow(page, 'gotify')).toHaveAttribute('data-status', /running|partial/, { timeout: 60000 });
 
     await downStack(page, 'gotify');

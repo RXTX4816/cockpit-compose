@@ -1,7 +1,7 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
 import type { Page } from '@playwright/test';
-import { downStack, downedCard, ensureDown, stackRow, upStack } from './helpers/stacks';
+import { closeReturnedDowned, downedCard, downStack, ensureDown, openDowned, stackRow, upStack } from './helpers/stacks';
 
 // Uses `gotify` and `multi` (both pre-staged — see scripts/test-vm.config.sh).
 test.afterEach(async ({ pluginPage: page }) => {
@@ -34,6 +34,7 @@ async function pullGotifyInBackground(page: Page) {
 // first had already created and report Failed for a stack that was running (#319).
 async function startUpOfGotify(page: Page) {
   await ensureDown(page, 'gotify');
+  await openDowned(page);
   await downedCard(page, 'gotify').getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: /Confirm up.*gotify/ }).getByRole('button', { name: 'Up', exact: true }).click();
   const progress = page.getByRole('dialog', { name: /^Up.*gotify/ });
@@ -42,6 +43,7 @@ async function startUpOfGotify(page: Page) {
 }
 
 async function expectGotifyUpCompletedInBackground(page: Page) {
+  await closeReturnedDowned(page);
   await page.getByRole('button', { name: 'Background tasks' }).click();
   const panel = page.locator('.btd-panel');
   const taskRow = panel.locator('li', { hasText: 'gotify' }).first();
@@ -190,13 +192,16 @@ test('Switching runtime cancels a still-pending background task with a toast, an
   // first is still Running. `multi` (2 services) goes first specifically
   // because it's slower than single-service `gotify` to come up, leaving a
   // wider window for gotify to still be genuinely Pending when we switch.
+  await openDowned(page);
   await downedCard(page, 'multi').getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: /Confirm up.*multi/ }).getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: /^Up.*multi/ }).getByRole('button', { name: 'Run in Background' }).click();
 
+  await openDowned(page);
   await downedCard(page, 'gotify').getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: /Confirm up.*gotify/ }).getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: /^Up.*gotify/ }).getByRole('button', { name: 'Run in Background' }).click();
+  await closeReturnedDowned(page);
 
   await page.getByRole('button', { name: 'Podman', exact: true }).click();
   await page.getByRole('dialog', { name: 'Switch to Podman' }).getByRole('button', { name: 'Continue', exact: true }).click();

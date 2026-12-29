@@ -14,15 +14,24 @@ The Stacks Dashboard is the main screen you see when you open Cockpit Compose. I
 │  ▶ monitoring  ● Partial  ⚠ Partial  2 services          │
 │    CPU 0.4%  Mem 128 MB             [Up][Stop][▼][...]   │
 ├──────────────────────────────────────────────────────────┤
-│  Stopped / offline stacks                                │
-│  [Create] [Import ▼]                                     │
+│  [Create] [Downed stacks 4] [Restore]     [Prune images] │
 └──────────────────────────────────────────────────────────┘
 ```
 
-The page is split into two sections:
+The page lists the stacks Docker currently knows about (running, partial, stopped, paused, or unknown). When there are more than fit on the screen, only the list scrolls: the toolbar above it and the bottom bar stay in view.
 
-- **Running stacks** — stacks Docker currently knows about (running, partial, paused, or unknown)
-- **Stopped / offline stacks** — stacks found on disk but not running (see [Importing Stacks](Importing-Stacks))
+Stacks whose files are on disk but that have no containers are in the **Downed stacks** dialog, opened from the bottom bar (see [Importing Stacks](Importing-Stacks)).
+
+## Bottom bar
+
+| Button | Description |
+|---|---|
+| **Create** | Create a new stack. See [Creating Stacks](Creating-Stacks). |
+| **Downed stacks** | Open the downed stacks: scan a directory, then start, edit, back up or delete what it finds. The number is how many are currently known; it appears after the first scan or down. |
+| **Restore** | Restore a stack from a backup. See [Backup and Restore](Backup-and-Restore). |
+| **Prune images** | Remove unused images on the whole host. See [Global image prune](Prune-Resources#global-image-prune-all-stacks). |
+
+After you take a stack down, a short notice says it is now in the downed stacks; **Show** opens the dialog.
 
 ## Toolbar
 

@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData, dismissStartupPodmanPrompt } from './helpers/base';
-import { openYamlEditor, yamlEditorContent } from './helpers/stacks';
+import { closeDowned, openDowned, openYamlEditor, yamlEditorContent } from './helpers/stacks';
 
 // These tests deliberately feed the app bad or unexpected input — the goal
 // isn't "does it render" but "does it fail safely" (warn/reject instead of
@@ -59,7 +59,7 @@ test('Saving malformed YAML warns instead of silently corrupting the compose fil
 
 test('Scanning a directory that does not exist fails gracefully instead of crashing', async ({ pluginPage: page }) => {
   await dismissStartupPodmanPrompt(page);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await openDowned(page);
   const scanInput = page.getByLabel('Compose directory');
   await scanInput.waitFor();
   await scanInput.fill('/home/test/this-directory-absolutely-does-not-exist-e2e');
@@ -71,12 +71,13 @@ test('Scanning a directory that does not exist fails gracefully instead of crash
   await expect(
     page.getByText(/Nothing found|Scan failed/i)
   ).toBeVisible({ timeout: 15000 });
+  await closeDowned(page);
   await expect(page.getByRole('heading', { name: 'Compose Stacks', exact: true })).toBeVisible();
 });
 
 test('Scan-depth stepper clamps at its documented bounds (1-5) instead of going out of range', async ({ pluginPage: page }) => {
   await dismissStartupPodmanPrompt(page);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await openDowned(page);
   await page.getByLabel('Compose directory').waitFor();
 
   const depthValue = page.locator('.dss-stepper-value');

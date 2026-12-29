@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { loginWithAdminAccess } from './helpers/admin';
 import { dismissStartupPodmanPrompt } from './helpers/base';
-import { downStack, downedCard, openYamlEditor, stackRow } from './helpers/stacks';
+import { closeReturnedDowned, downedCard, downStack, openDowned, openYamlEditor, stackRow } from './helpers/stacks';
 import { sshExec } from './helpers/vm';
 
 /**
@@ -73,8 +73,8 @@ async function openRootful(page: Page) {
 }
 
 async function scan(page: Page, dir: string) {
+  await openDowned(page);
   const input = page.getByLabel('Compose directory');
-  if (!await input.isVisible()) await page.getByRole('button', { name: 'Import', exact: true }).click();
   await input.fill(dir);
   await input.press('Enter');
 }
@@ -95,6 +95,7 @@ async function createBackup(page: Page, options: { subdirs?: boolean; snapshots?
   await expect(modal.getByText('Backup created', { exact: false })).toBeVisible({ timeout: 15_000 });
   await expect(modal.getByText('Some files were skipped', { exact: false })).toHaveCount(0);
   await modal.getByRole('contentinfo').getByRole('button', { name: 'Close' }).click();
+  await closeReturnedDowned(page);
   return path;
 }
 
@@ -426,7 +427,7 @@ test('editing a stack in your own folder does not make its files root\'s', async
   await asRoot(vm, `rm -rf ${own} && mkdir -p ${own} && cp -r ${DIR} ${own}/ && chown -R test:test ${own}`);
   await openRootful(page);
   await scan(page, own);
-  // openYamlEditor picks card or row by what is on the page right now, so let the scan finish.
+  // The stack has no row, so openYamlEditor uses its downed card: let the scan finish.
   await expect(downedCard(page, STACK)).toBeVisible({ timeout: 15_000 });
   await openYamlEditor(page, STACK);
   await page.getByRole('button', { name: 'Env file' }).click();

@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DataList,
@@ -12,12 +12,18 @@ import {
   Spinner,
   TextInput,
   Checkbox,
+  AlertGroup,
+  AlertActionCloseButton,
+  Modal,
+  ModalHeader,
+  ModalBody,
 } from "@patternfly/react-core";
 import { Tooltip } from "@rxtx4816/cockpit-plugin-base-react/components";
-import { PlusCircleIcon, FolderOpenIcon, AngleUpIcon, HistoryIcon, PencilAltIcon, ArchiveIcon, TrashIcon, BroomIcon, TimesIcon } from "@patternfly/react-icons";
+import { FolderOpenIcon, AngleUpIcon, PencilAltIcon, ArchiveIcon, TrashIcon, BroomIcon, TimesIcon } from "@patternfly/react-icons";
 import { type ComposeStack } from "../api";
 import { type DownedStack, useDownedStacksScan } from "../hooks/useDownedStacksScan";
 import { type Layout } from "../lib/layout";
+import { DashboardActionBar } from "./DashboardActionBar";
 import { UpModal } from "./UpModal";
 import { UpConfirmModal } from "./UpConfirmModal";
 import { YamlModal } from "./YamlModal";
@@ -36,6 +42,12 @@ import { inferComposeRoot } from "../lib/composeDiscovery";
 export { inferComposeRoot } from "../lib/composeDiscovery";
 import { useAdminMode } from "@rxtx4816/cockpit-plugin-base-react";
 
+/** Opens the section's dialogs from outside, e.g. from the empty dashboard. */
+export interface DownedStacksHandle {
+  openCreate: () => void;
+  openDowned: () => void;
+}
+
 interface Props {
   stacks: ComposeStack[];
   manuallyDownedStacks: DownedStack[];
@@ -43,13 +55,19 @@ interface Props {
   onUpComplete: (name: string) => void;
   onAdminMismatch?: (show: boolean) => void;
   layout?: Layout;
+  /** Name of the stack that was just taken down: offers to show it in the downed stacks. */
+  justDowned?: string | null;
+  onJustDownedDismiss?: () => void;
+  ref?: Ref<DownedStacksHandle>;
 }
+
+const DOWNED_TOAST_MS = 8000;
 
 function toSyntheticStack(d: DownedStack): ComposeStack {
   return { Name: d.name, Status: "", ConfigFiles: d.configFiles.join(",") };
 }
 
-export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, onUpComplete, onAdminMismatch, layout }: Props) {
+export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, onUpComplete, onAdminMismatch, layout, justDowned = null, onJustDownedDismiss, ref }: Props) {
   const { t } = useTranslation();
   const isAdminMode = useAdminMode();
   const [userHome, setUserHome] = useState<string | null>(null);
@@ -58,7 +76,7 @@ export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, o
       cockpit.user().then(u => setUserHome(u.home)).catch(() => {});
     } catch { /* cockpit.user unavailable */ }
   }, []);
-  const [importOpen, setImportOpen] = useState(false);
+  const [downedOpen, setDownedOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [composeDir, setComposeDir] = useState("");
   const [maxDepth, setMaxDepth] = useState(2);
@@ -74,6 +92,7 @@ export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, o
   const [backupTarget, setBackupTarget] = useState<DownedStack | null>(null);
   const [miniMenu, setMiniMenu] = useState<{ stack: DownedStack; x: number; y: number } | null>(null);
   const miniMenuRef = useRef<HTMLDivElement>(null);
+  const listScrollTop = useRef(0);
   const autoDetectedRef = useRef(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBulkBar, setShowBulkBar] = useState(false);
@@ -150,6 +169,19 @@ export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, o
     return () => document.removeEventListener("mousedown", handler);
   }, [miniMenu]);
 
+  const openDowned = useCallback(() => {
+    listScrollTop.current = 0;
+    setDownedOpen(true);
+    onJustDownedDismiss?.();
+  }, [onJustDownedDismiss]);
+
+  useImperativeHandle(ref, () => ({ openCreate: () => setCreateOpen(true), openDowned }), [openDowned]);
+
+  // The list is unmounted while one of its dialogs is open: put it back where it was.
+  const restoreScroll = useCallback((el: HTMLDivElement | null) => {
+    if (el) el.scrollTop = listScrollTop.current;
+  }, []);
+
   const handleDirChange = useCallback((_e: unknown, val: string) => {
     setComposeDir(val);
     // do not clear scan results here — they persist until next scan runs
@@ -176,8 +208,10 @@ export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, o
     }
   }, [removeStack, onUpComplete, onRefresh]);
 
-  const hasContent = scanning || error !== null || combinedStacks.length > 0
-    || (hasScanned && combinedStacks.length === 0);
+  // One dialog at a time: the downed stacks step aside for the dialog opened from them.
+  const childOpen = createOpen || restoreOpen || pruneOpen || Boolean(
+    upConfirmTarget || upTarget || yamlTarget || deleteTarget || pruneTarget || backupTarget || bulkConfirmStacks
+  );
 
   const scanBar = layout === "unix" ? (
     <div className="dss-unix-scan">
@@ -277,81 +311,40 @@ export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, o
 
   return (
     <>
-      {layout === "minimal" ? (
-        <div className="dss-minimal-bar">
-          <Tooltip content={t("downed_section.create_button")}>
-            <Button variant="plain" size="sm" icon={<PlusCircleIcon />} onClick={() => setCreateOpen(true)} aria-label={t("downed_section.create_button")} />
-          </Tooltip>
-          <Tooltip content={t("downed_section.import_button")}>
-            <Button variant="plain" size="sm" icon={importOpen ? <AngleUpIcon /> : <FolderOpenIcon />} onClick={() => setImportOpen(o => !o)} aria-label={t("downed_section.import_button")} aria-expanded={importOpen} />
-          </Tooltip>
-          <Tooltip content={t("downed_section.restore_button")}>
-            <Button variant="plain" size="sm" icon={<HistoryIcon />} onClick={() => setRestoreOpen(true)} aria-label={t("downed_section.restore_button")} />
-          </Tooltip>
-          <div className="dss-prune-btn">
-            <Tooltip content={t("prune_global.button")}>
-              <Button variant="plain" size="sm" icon={<BroomIcon />} onClick={() => setPruneOpen(true)} aria-label={t("prune_global.button")} />
-            </Tooltip>
-          </div>
-        </div>
-      ) : layout === "unix" ? (
-        <div className="dss-unix-bar">
-          <button className="ur-key ur-key--up" onClick={() => setCreateOpen(true)}>[new]</button>
-          <button className={`ur-key${importOpen ? " ur-key--up" : ""}`} onClick={() => setImportOpen(o => !o)}>[import]</button>
-          <button className="ur-key" onClick={() => setRestoreOpen(true)}>[restore]</button>
-          <button className="ur-key dss-prune-btn" onClick={() => setPruneOpen(true)}>[prune images]</button>
-        </div>
-      ) : layout === "pretty" ? (
-        <div className="dss-import-bar">
-          <Button variant="primary" size="sm" icon={<PlusCircleIcon />} onClick={() => setCreateOpen(true)}>
-            {t("downed_section.create_button")}
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            icon={importOpen ? <AngleUpIcon /> : <FolderOpenIcon />}
-            onClick={() => setImportOpen(o => !o)}
-            aria-expanded={importOpen}
-          >
-            {t("downed_section.import_button")}
-          </Button>
-          <Button variant="secondary" size="sm" icon={<HistoryIcon />} onClick={() => setRestoreOpen(true)}>
-            {t("downed_section.restore_button")}
-          </Button>
-          <Button className="dss-prune-btn" variant="secondary" size="sm" icon={<BroomIcon />} onClick={() => setPruneOpen(true)}>
-            {t("prune_global.button")}
-          </Button>
-        </div>
-      ) : (
-        <div className="dss-import-bar">
-          <Button variant="primary" size="sm" icon={<PlusCircleIcon />} onClick={() => setCreateOpen(true)}>
-            {t("downed_section.create_button")}
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            icon={importOpen ? <AngleUpIcon /> : <FolderOpenIcon />}
-            onClick={() => setImportOpen(o => !o)}
-            aria-expanded={importOpen}
-          >
-            {t("downed_section.import_button")}
-          </Button>
-          <Button variant="secondary" size="sm" icon={<HistoryIcon />} onClick={() => setRestoreOpen(true)}>
-            {t("downed_section.restore_button")}
-          </Button>
-          <Button className="dss-prune-btn" variant="secondary" size="sm" icon={<BroomIcon />} onClick={() => setPruneOpen(true)}>
-            {t("prune_global.button")}
-          </Button>
-        </div>
+      <DashboardActionBar
+        layout={layout}
+        downedCount={hasScanned || combinedStacks.length > 0 ? combinedStacks.length : null}
+        onCreate={() => setCreateOpen(true)}
+        onDowned={openDowned}
+        onRestore={() => setRestoreOpen(true)}
+        onPrune={() => setPruneOpen(true)}
+      />
+
+      {justDowned && !downedOpen && !childOpen && (
+        <AlertGroup isToast isLiveRegion className="dss-toast-group">
+          <Alert
+            key={justDowned}
+            variant="info"
+            title={t("downed_section.downed_toast", { name: justDowned })}
+            timeout={DOWNED_TOAST_MS}
+            onTimeout={onJustDownedDismiss}
+            actionClose={<AlertActionCloseButton onClose={onJustDownedDismiss} />}
+            actionLinks={<Button variant="link" isInline onClick={openDowned}>{t("downed_section.show")}</Button>}
+          />
+        </AlertGroup>
       )}
 
-      {importOpen && scanBar}
-
-      {hasContent && (
-        <>
-          <div className="dss-separator" aria-hidden="true">
-            <span className="dss-separator-label">{t("downed_section.down_status")}</span>
-          </div>
+      <Modal
+        variant="large"
+        isOpen={downedOpen && !childOpen}
+        onClose={() => setDownedOpen(false)}
+        onEscapePress={() => { if (miniMenu) setMiniMenu(null); else setDownedOpen(false); }}
+        aria-labelledby="dss-modal-title"
+        className="dss-modal"
+      >
+        <ModalHeader title={t("downed_section.title")} labelId="dss-modal-title" />
+        <ModalBody className="dss-modal-body">
+          {scanBar}
 
           {showBulkBar && (
             <div className="dss-bulk-bar" data-testid="dss-bulk-bar">
@@ -393,248 +386,259 @@ export function DownedStacksSection({ stacks, manuallyDownedStacks, onRefresh, o
             </div>
           )}
 
-          {scanning && (
-            <div className="dss-list-wrapper dss-scanning">
-              <Spinner size="sm" />
-              <span>{t("common.scanning")}</span>
-            </div>
-          )}
+          <div
+            className="dss-modal-list"
+            data-testid="dss-modal-list"
+            ref={restoreScroll}
+            onScroll={(e) => { listScrollTop.current = e.currentTarget.scrollTop; }}
+          >
+            {!scanning && !error && !hasScanned && combinedStacks.length === 0 && (
+              <p className="dss-hint">{t("downed_section.scan_hint")}</p>
+            )}
 
-          {error && (
-            <div className="dss-list-wrapper">
-              <Alert variant="danger" isInline title={t("downed_section.scan_failed_title")} className="dss-alert">
-                {error}
-              </Alert>
-            </div>
-          )}
+            {scanning && (
+              <div className="dss-list-wrapper dss-scanning">
+                <Spinner size="sm" />
+                <span>{t("common.scanning")}</span>
+              </div>
+            )}
 
-          {!scanning && !error && hasScanned && combinedStacks.length === 0 && (
-            <div className="dss-list-wrapper">
-              <Alert variant="warning" isInline title={t("downed_section.nothing_found_title")} className="dss-alert">
-                {t("downed_section.nothing_found_body")}
-              </Alert>
-            </div>
-          )}
-
-          {!scanning && combinedStacks.length > 0 && (
-            layout === "minimal" ? (
+            {error && (
               <div className="dss-list-wrapper">
-                <div className="dss-mini-grid">
+                <Alert variant="danger" isInline title={t("downed_section.scan_failed_title")} className="dss-alert">
+                  {error}
+                </Alert>
+              </div>
+            )}
+
+            {!scanning && !error && hasScanned && combinedStacks.length === 0 && (
+              <div className="dss-list-wrapper">
+                <Alert variant="warning" isInline title={t("downed_section.nothing_found_title")} className="dss-alert">
+                  {t("downed_section.nothing_found_body")}
+                </Alert>
+              </div>
+            )}
+
+            {!scanning && combinedStacks.length > 0 && (
+              layout === "minimal" ? (
+                <div className="dss-list-wrapper">
+                  <div className="dss-mini-grid">
+                    {combinedStacks.map(d => (
+                      <div
+                        key={d.name}
+                        className="dss-mini-card"
+                        title={d.configFiles[0] ?? ""}
+                        onClick={(e) => {
+                          const target = e.target as HTMLElement;
+                          if (target.closest(".dss-mini-up") || target.closest(".dss-mini-select")) return;
+                          e.preventDefault();
+                          setMiniMenu({ stack: d, x: e.clientX, y: e.clientY });
+                        }}
+                        onContextMenu={(e) => {
+                          const target = e.target as HTMLElement;
+                          if (target.closest(".dss-mini-up") || target.closest(".dss-mini-select")) return;
+                          e.preventDefault();
+                          setMiniMenu({ stack: d, x: e.clientX, y: e.clientY });
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          className={`dss-mini-select${selected.size > 0 ? " dss-mini-select--visible" : ""}`}
+                          aria-label={t("stacks.select_stack", { name: d.name })}
+                          checked={selected.has(d.name)}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={() => toggleSelect(d.name)}
+                        />
+                        <span className="dss-mini-name">{d.name}</span>
+                        <Tooltip content={t("actions.up_title")}>
+                          <Button
+                            variant="plain"
+                            size="sm"
+                            onClick={(e) => { e.stopPropagation(); setUpConfirmTarget(d); }}
+                            aria-label={t("actions.up_title")}
+                            className="dss-mini-btn dss-mini-btn--up dss-mini-up"
+                          >
+                            <AngleUpIcon />
+                          </Button>
+                        </Tooltip>
+                      </div>
+                    ))}
+                  </div>
+                  {miniMenu && (
+                    <div
+                      ref={miniMenuRef}
+                      className="dss-mini-menu"
+                      style={{ left: miniMenu.x, top: miniMenu.y }}
+                    >
+                      <button className="dss-mini-menu-item" onClick={() => { setYamlTarget(miniMenu.stack); setMiniMenu(null); }}>
+                        <PencilAltIcon /> {t("downed_section.edit_title")}
+                      </button>
+                      <button className="dss-mini-menu-item" onClick={() => { setBackupTarget(miniMenu.stack); setMiniMenu(null); }}>
+                        <ArchiveIcon /> {t("actions.backup")}
+                      </button>
+                      <button className="dss-mini-menu-item" onClick={() => { setPruneTarget(miniMenu.stack); setMiniMenu(null); }}>
+                        <BroomIcon /> {t("actions.prune")}
+                      </button>
+                      <button className="dss-mini-menu-item dss-mini-menu-item--danger" onClick={() => { setDeleteTarget(miniMenu.stack); setMiniMenu(null); }}>
+                        <TrashIcon /> {t("downed_section.delete_title")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : layout === "pretty" ? (
+                <div className="dss-pretty-grid">
                   {combinedStacks.map(d => (
                     <div
                       key={d.name}
-                      className="dss-mini-card"
-                      title={d.configFiles[0] ?? ""}
+                      className={`dss-pretty-card${selected.has(d.name) ? " dss-pretty-card--selected" : ""}`}
                       onClick={(e) => {
                         const target = e.target as HTMLElement;
-                        if (target.closest(".dss-mini-up") || target.closest(".dss-mini-select")) return;
-                        e.preventDefault();
-                        setMiniMenu({ stack: d, x: e.clientX, y: e.clientY });
+                        if (target.closest("button, input, a")) return;
+                        toggleSelect(d.name);
                       }}
-                      onContextMenu={(e) => {
-                        const target = e.target as HTMLElement;
-                        if (target.closest(".dss-mini-up") || target.closest(".dss-mini-select")) return;
-                        e.preventDefault();
-                        setMiniMenu({ stack: d, x: e.clientX, y: e.clientY });
-                      }}
+                      aria-pressed={selected.has(d.name)}
                     >
-                      <input
-                        type="checkbox"
-                        className={`dss-mini-select${selected.size > 0 ? " dss-mini-select--visible" : ""}`}
-                        aria-label={t("stacks.select_stack", { name: d.name })}
-                        checked={selected.has(d.name)}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={() => toggleSelect(d.name)}
-                      />
-                      <span className="dss-mini-name">{d.name}</span>
-                      <Tooltip content={t("actions.up_title")}>
-                        <Button
-                          variant="plain"
-                          size="sm"
-                          onClick={(e) => { e.stopPropagation(); setUpConfirmTarget(d); }}
-                          aria-label={t("actions.up_title")}
-                          className="dss-mini-btn dss-mini-btn--up dss-mini-up"
-                        >
-                          <AngleUpIcon />
-                        </Button>
-                      </Tooltip>
+                      <div className="dss-pretty-body">
+                        <span className="dss-pretty-name">{d.name}</span>
+                        <span className="dss-pretty-path">{d.configFiles[0]?.replace(/\/[^/]+$/, "") ?? ""}</span>
+                      </div>
+                      <div className="dss-pretty-actions">
+                        <button className="dss-pretty-up" onClick={() => setUpConfirmTarget(d)} aria-label={t("actions.up_title")}>
+                          <AngleUpIcon /> {t("actions.up")}
+                        </button>
+                        <div className="dss-pretty-icons">
+                          <Tooltip content={t("downed_section.edit_title")}>
+                            <Button variant="plain" size="sm" onClick={() => setYamlTarget(d)} aria-label={t("downed_section.edit_title")}><PencilAltIcon /></Button>
+                          </Tooltip>
+                          <Tooltip content={t("actions.backup")}>
+                            <Button variant="plain" size="sm" onClick={() => setBackupTarget(d)} aria-label={t("actions.backup")}><ArchiveIcon /></Button>
+                          </Tooltip>
+                          <Tooltip content={t("actions.prune")}>
+                            <Button variant="plain" size="sm" onClick={() => setPruneTarget(d)} aria-label={t("actions.prune")}><BroomIcon /></Button>
+                          </Tooltip>
+                          <Tooltip content={t("downed_section.delete_title")}>
+                            <Button variant="plain" size="sm" onClick={() => setDeleteTarget(d)} aria-label={t("downed_section.delete_title")} className="dss-delete-btn"><TrashIcon /></Button>
+                          </Tooltip>
+                        </div>
+                      </div>
                     </div>
                   ))}
                 </div>
-                {miniMenu && (
-                  <div
-                    ref={miniMenuRef}
-                    className="dss-mini-menu"
-                    style={{ left: miniMenu.x, top: miniMenu.y }}
-                  >
-                    <button className="dss-mini-menu-item" onClick={() => { setYamlTarget(miniMenu.stack); setMiniMenu(null); }}>
-                      <PencilAltIcon /> {t("downed_section.edit_title")}
-                    </button>
-                    <button className="dss-mini-menu-item" onClick={() => { setBackupTarget(miniMenu.stack); setMiniMenu(null); }}>
-                      <ArchiveIcon /> {t("actions.backup")}
-                    </button>
-                    <button className="dss-mini-menu-item" onClick={() => { setPruneTarget(miniMenu.stack); setMiniMenu(null); }}>
-                      <BroomIcon /> {t("actions.prune")}
-                    </button>
-                    <button className="dss-mini-menu-item dss-mini-menu-item--danger" onClick={() => { setDeleteTarget(miniMenu.stack); setMiniMenu(null); }}>
-                      <TrashIcon /> {t("downed_section.delete_title")}
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : layout === "pretty" ? (
-              <div className="dss-pretty-grid">
-                {combinedStacks.map(d => (
-                  <div
-                    key={d.name}
-                    className={`dss-pretty-card${selected.has(d.name) ? " dss-pretty-card--selected" : ""}`}
-                    onClick={(e) => {
-                      const target = e.target as HTMLElement;
-                      if (target.closest("button, input, a")) return;
-                      toggleSelect(d.name);
-                    }}
-                    aria-pressed={selected.has(d.name)}
-                  >
-                    <div className="dss-pretty-body">
-                      <span className="dss-pretty-name">{d.name}</span>
-                      <span className="dss-pretty-path">{d.configFiles[0]?.replace(/\/[^/]+$/, "") ?? ""}</span>
-                    </div>
-                    <div className="dss-pretty-actions">
-                      <button className="dss-pretty-up" onClick={() => setUpConfirmTarget(d)} aria-label={t("actions.up_title")}>
-                        <AngleUpIcon /> {t("actions.up")}
-                      </button>
-                      <div className="dss-pretty-icons">
+              ) : layout === "unix" ? (
+                <div className="dss-unix-list">
+                  {combinedStacks.map(d => (
+                    <div key={d.name} className="dss-unix-row">
+                      <span className="dss-unix-name">{d.name}</span>
+                      <span className="dss-unix-path" title={d.configFiles[0] ?? ""}>{d.configFiles[0]?.replace(/.*\/([^/]+\/[^/]+)$/, "$1") ?? ""}</span>
+                      <div className="dss-unix-actions">
+                        <button
+                          className={`ur-key ur-key--select${selected.has(d.name) ? " ur-key--select-on" : ""}`}
+                          onClick={() => toggleSelect(d.name)}
+                          aria-pressed={selected.has(d.name)}
+                          aria-label={t("stacks.select_stack", { name: d.name })}
+                        >
+                          {selected.has(d.name) ? "[x]" : "[ ]"}
+                        </button>
+                        <Tooltip content={t("actions.up_title")}>
+                          <button className="ur-key ur-key--up" onClick={() => setUpConfirmTarget(d)}>[up]</button>
+                        </Tooltip>
                         <Tooltip content={t("downed_section.edit_title")}>
-                          <Button variant="plain" size="sm" onClick={() => setYamlTarget(d)} aria-label={t("downed_section.edit_title")}><PencilAltIcon /></Button>
+                          <button className="ur-key" onClick={() => setYamlTarget(d)}>[ed]</button>
                         </Tooltip>
                         <Tooltip content={t("actions.backup")}>
-                          <Button variant="plain" size="sm" onClick={() => setBackupTarget(d)} aria-label={t("actions.backup")}><ArchiveIcon /></Button>
+                          <button className="ur-key" onClick={() => setBackupTarget(d)}>[bak]</button>
                         </Tooltip>
                         <Tooltip content={t("actions.prune")}>
-                          <Button variant="plain" size="sm" onClick={() => setPruneTarget(d)} aria-label={t("actions.prune")}><BroomIcon /></Button>
+                          <button className="ur-key" onClick={() => setPruneTarget(d)}>[prune]</button>
                         </Tooltip>
                         <Tooltip content={t("downed_section.delete_title")}>
-                          <Button variant="plain" size="sm" onClick={() => setDeleteTarget(d)} aria-label={t("downed_section.delete_title")} className="dss-delete-btn"><TrashIcon /></Button>
+                          <button className="ur-key ur-key--down" onClick={() => setDeleteTarget(d)}>[del]</button>
                         </Tooltip>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : layout === "unix" ? (
-              <div className="dss-unix-list">
-                {combinedStacks.map(d => (
-                  <div key={d.name} className="dss-unix-row">
-                    <span className="dss-unix-name">{d.name}</span>
-                    <span className="dss-unix-path" title={d.configFiles[0] ?? ""}>{d.configFiles[0]?.replace(/.*\/([^/]+\/[^/]+)$/, "$1") ?? ""}</span>
-                    <div className="dss-unix-actions">
-                      <button
-                        className={`ur-key ur-key--select${selected.has(d.name) ? " ur-key--select-on" : ""}`}
-                        onClick={() => toggleSelect(d.name)}
-                        aria-pressed={selected.has(d.name)}
-                        aria-label={t("stacks.select_stack", { name: d.name })}
-                      >
-                        {selected.has(d.name) ? "[x]" : "[ ]"}
-                      </button>
-                      <Tooltip content={t("actions.up_title")}>
-                        <button className="ur-key ur-key--up" onClick={() => setUpConfirmTarget(d)}>[up]</button>
-                      </Tooltip>
-                      <Tooltip content={t("downed_section.edit_title")}>
-                        <button className="ur-key" onClick={() => setYamlTarget(d)}>[ed]</button>
-                      </Tooltip>
-                      <Tooltip content={t("actions.backup")}>
-                        <button className="ur-key" onClick={() => setBackupTarget(d)}>[bak]</button>
-                      </Tooltip>
-                      <Tooltip content={t("actions.prune")}>
-                        <button className="ur-key" onClick={() => setPruneTarget(d)}>[prune]</button>
-                      </Tooltip>
-                      <Tooltip content={t("downed_section.delete_title")}>
-                        <button className="ur-key ur-key--down" onClick={() => setDeleteTarget(d)}>[del]</button>
-                      </Tooltip>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="dss-list-wrapper">
-                <DataList aria-label={t("downed_section.down_stacks_aria")} isCompact className="dss-list">
-                  {combinedStacks.map(d => (
-                    <DataListItem key={d.name} aria-labelledby={`dss-name-${d.name}`} data-status="down">
-                      <DataListItemRow
-                        onClick={(e) => {
-                          const target = e.target as HTMLElement;
-                          if (target.closest("button, input, select, a")) return;
-                          toggleSelect(d.name);
-                        }}
-                        style={{ cursor: "pointer" }}
-                        className={selected.has(d.name) ? "dss-row--selected" : undefined}
-                      >
-                        <DataListCheck
-                          aria-labelledby={`dss-name-${d.name}`}
-                          aria-label={t("stacks.select_stack", { name: d.name })}
-                          isChecked={selected.has(d.name)}
-                          onChange={() => toggleSelect(d.name)}
-                          className={`dss-check${selected.size > 0 ? " dss-check--visible" : ""}`}
-                        />
-                        <DataListItemCells
-                          dataListCells={[
-                            <DataListCell key="name" width={2}>
-                              <span id={`dss-name-${d.name}`} className="dss-stack-name">
-                                {d.name}
-                              </span>
-                            </DataListCell>,
-                            <DataListCell key="path" width={3}>
-                              <span className="dss-path-dir">{d.configFiles[0]?.replace(/\/[^/]+$/, "") ?? ""}</span>
-                              {d.configFiles.length > 1 && (
-                                <span className="dss-path-files">{d.configFiles.map(f => f.replace(/.*\//, "")).join(" + ")}</span>
-                              )}
-                            </DataListCell>,
-                            <DataListCell key="actions" width={2} className="dss-actions">
-                              <Tooltip content={t("actions.up_title")}>
-                                <Button variant="primary" size="sm" onClick={() => setUpConfirmTarget(d)}>
-                                  {t("actions.up")}
-                                </Button>
-                              </Tooltip>
-                              <span className="dss-icon-group">
-                                <Tooltip content={t("downed_section.edit_title")}>
-                                  <Button variant="plain" size="sm" onClick={() => setYamlTarget(d)} aria-label={t("downed_section.edit_title")}>
-                                    <PencilAltIcon />
-                                  </Button>
-                                </Tooltip>
-                                <Tooltip content={t("actions.backup")}>
-                                  <Button variant="plain" size="sm" onClick={() => setBackupTarget(d)} aria-label={t("actions.backup")}>
-                                    <ArchiveIcon />
-                                  </Button>
-                                </Tooltip>
-                                <Tooltip content={t("actions.prune")}>
-                                  <Button variant="plain" size="sm" onClick={() => setPruneTarget(d)} aria-label={t("actions.prune")}>
-                                    <BroomIcon />
-                                  </Button>
-                                </Tooltip>
-                                <Tooltip content={t("downed_section.delete_title")}>
-                                  <Button
-                                    variant="plain"
-                                    size="sm"
-                                    onClick={() => setDeleteTarget(d)}
-                                    aria-label={t("downed_section.delete_title")}
-                                    className="dss-delete-btn"
-                                  >
-                                    <TrashIcon />
-                                  </Button>
-                                </Tooltip>
-                              </span>
-                            </DataListCell>,
-                          ]}
-                        />
-                      </DataListItemRow>
-                    </DataListItem>
                   ))}
-                </DataList>
-              </div>
-            )
-          )}
-        </>
-      )}
+                </div>
+              ) : (
+                <div className="dss-list-wrapper">
+                  <DataList aria-label={t("downed_section.down_stacks_aria")} isCompact className="dss-list">
+                    {combinedStacks.map(d => (
+                      <DataListItem key={d.name} aria-labelledby={`dss-name-${d.name}`} data-status="down">
+                        <DataListItemRow
+                          onClick={(e) => {
+                            const target = e.target as HTMLElement;
+                            if (target.closest("button, input, select, a")) return;
+                            toggleSelect(d.name);
+                          }}
+                          style={{ cursor: "pointer" }}
+                          className={selected.has(d.name) ? "dss-row--selected" : undefined}
+                        >
+                          <DataListCheck
+                            aria-labelledby={`dss-name-${d.name}`}
+                            aria-label={t("stacks.select_stack", { name: d.name })}
+                            isChecked={selected.has(d.name)}
+                            onChange={() => toggleSelect(d.name)}
+                            className={`dss-check${selected.size > 0 ? " dss-check--visible" : ""}`}
+                          />
+                          <DataListItemCells
+                            dataListCells={[
+                              <DataListCell key="name" width={2}>
+                                <span id={`dss-name-${d.name}`} className="dss-stack-name">
+                                  {d.name}
+                                </span>
+                              </DataListCell>,
+                              <DataListCell key="path" width={3}>
+                                <span className="dss-path-dir">{d.configFiles[0]?.replace(/\/[^/]+$/, "") ?? ""}</span>
+                                {d.configFiles.length > 1 && (
+                                  <span className="dss-path-files">{d.configFiles.map(f => f.replace(/.*\//, "")).join(" + ")}</span>
+                                )}
+                              </DataListCell>,
+                              <DataListCell key="actions" width={2} className="dss-actions">
+                                <Tooltip content={t("actions.up_title")}>
+                                  <Button variant="primary" size="sm" onClick={() => setUpConfirmTarget(d)}>
+                                    {t("actions.up")}
+                                  </Button>
+                                </Tooltip>
+                                <span className="dss-icon-group">
+                                  <Tooltip content={t("downed_section.edit_title")}>
+                                    <Button variant="plain" size="sm" onClick={() => setYamlTarget(d)} aria-label={t("downed_section.edit_title")}>
+                                      <PencilAltIcon />
+                                    </Button>
+                                  </Tooltip>
+                                  <Tooltip content={t("actions.backup")}>
+                                    <Button variant="plain" size="sm" onClick={() => setBackupTarget(d)} aria-label={t("actions.backup")}>
+                                      <ArchiveIcon />
+                                    </Button>
+                                  </Tooltip>
+                                  <Tooltip content={t("actions.prune")}>
+                                    <Button variant="plain" size="sm" onClick={() => setPruneTarget(d)} aria-label={t("actions.prune")}>
+                                      <BroomIcon />
+                                    </Button>
+                                  </Tooltip>
+                                  <Tooltip content={t("downed_section.delete_title")}>
+                                    <Button
+                                      variant="plain"
+                                      size="sm"
+                                      onClick={() => setDeleteTarget(d)}
+                                      aria-label={t("downed_section.delete_title")}
+                                      className="dss-delete-btn"
+                                    >
+                                      <TrashIcon />
+                                    </Button>
+                                  </Tooltip>
+                                </span>
+                              </DataListCell>,
+                            ]}
+                          />
+                        </DataListItemRow>
+                      </DataListItem>
+                    ))}
+                  </DataList>
+                </div>
+              )
+            )}
+          </div>
+        </ModalBody>
+      </Modal>
 
       {upConfirmTarget && (
         <UpConfirmModal

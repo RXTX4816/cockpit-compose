@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { downStack, stackRow, withRunningStack } from './helpers/stacks';
+import { downStack, openDowned, stackRow, withRunningStack } from './helpers/stacks';
 
 // Uses `multi` (web/cache/worker — see scripts/test-vm.config.sh) so Top has
 // more than one service section to show real, distinct process lists for.
@@ -50,6 +50,7 @@ test('Top is not reachable for a downed stack — the downed-stacks table has no
   await baseData(page);
   if (await stackRow(page, 'gotify').count()) await downStack(page, 'gotify').catch(() => {});
 
+  await openDowned(page);
   const gotifyDownedRow = page.locator('[data-status="down"]').filter({ has: page.locator('#dss-name-gotify') });
   await expect(gotifyDownedRow).toBeVisible();
   await expect(gotifyDownedRow.getByRole('button', { name: 'More actions for gotify' })).toHaveCount(0);
