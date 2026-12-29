@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { closeUpProgress, downStack, downedCard, ensureDown, stackRow, upStack } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedCard, downStack, ensureDown, openDowned, stackRow, upStack } from './helpers/stacks';
 import { sshExec } from './helpers/vm';
 
 const BACKUP_DIR = '/home/test/testcompose';
@@ -39,6 +39,7 @@ test('Backup creates a real archive on disk, and Restore recreates a runnable st
   await ensureDown(page, 'gotify');
 
   // --- Backup ---
+  await openDowned(page);
   await downedCard(page, 'gotify').getByRole('button', { name: 'Backup' }).click();
   const backupModal = page.getByRole('dialog', { name: 'Backup gotify' });
   await expect(backupModal).toBeVisible();
@@ -50,6 +51,7 @@ test('Backup creates a real archive on disk, and Restore recreates a runnable st
   await expect(backupModal.getByText('Backup created', { exact: false })).toBeVisible({ timeout: 15000 });
   await expect(backupModal.getByText(archivePreview, { exact: false })).toBeVisible();
   await backupModal.getByRole('contentinfo').getByRole('button', { name: 'Close' }).click();
+  await closeReturnedDowned(page);
 
   // --- Restore ---
   await page.getByRole('button', { name: 'Restore', exact: true }).click();
@@ -78,12 +80,14 @@ test('Backup creates a real archive on disk, and Restore recreates a runnable st
 
   // Real effect: rescan finds the restored directory, and it actually starts.
   await baseData(page);
+  await openDowned(page);
   const restoredCard = downedCard(page, RESTORE_NAME);
   await expect(restoredCard).toBeVisible({ timeout: 15000 });
   await restoredCard.getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: new RegExp(`Confirm up.*${RESTORE_NAME}`) }).getByRole('button', { name: 'Up', exact: true }).click();
   const progress = page.getByRole('dialog', { name: new RegExp(`^Up.*${RESTORE_NAME}`) });
   await closeUpProgress(progress);
+  await closeReturnedDowned(page);
   await expect(stackRow(page, RESTORE_NAME)).toHaveAttribute('data-status', /running|partial/, { timeout: 20000 });
 });
 
@@ -95,6 +99,7 @@ test('Backup creates a real archive on disk, and Restore recreates a runnable st
 
 /** Creates a real backup of `stack` into BACKUP_DIR through the UI; returns the archive's path. */
 async function createBackup(page: Page, stack: string): Promise<string> {
+  await openDowned(page);
   await downedCard(page, stack).getByRole('button', { name: 'Backup' }).click();
   const backupModal = page.getByRole('dialog', { name: `Backup ${stack}` });
   await expect(backupModal).toBeVisible();
@@ -103,6 +108,7 @@ async function createBackup(page: Page, stack: string): Promise<string> {
   await backupModal.getByRole('button', { name: 'Create backup' }).click();
   await expect(backupModal.getByText('Backup created', { exact: false })).toBeVisible({ timeout: 15000 });
   await backupModal.getByRole('contentinfo').getByRole('button', { name: 'Close' }).click();
+  await closeReturnedDowned(page);
   return archivePath;
 }
 

@@ -54,7 +54,7 @@ import { RunModal } from "../RunModal";
 import { PruneModal } from "../PruneModal";
 import { BackupModal } from "../BackupModal";
 import { ScaleModal } from "../ScaleModal";
-import { DownedStacksSection } from "../DownedStacksSection";
+import { DownedStacksSection, type DownedStacksHandle } from "../DownedStacksSection";
 import { BulkActionConfirmModal, type BulkAction } from "../BulkActionConfirmModal";
 import { useBackgroundTasks } from "../../hooks/useBackgroundTasks";
 import { useToast } from "../ToastProvider";
@@ -97,6 +97,8 @@ export function StacksView({ onRuntimeChange, dockerMissing, layout = "poweruser
   const { t } = useTranslation();
   const { stacks, loading, error, refresh, reset } = useComposeStacks();
   const [manuallyDownedStacks, setManuallyDownedStacks] = useState<DownedStack[]>([]);
+  const [justDowned, setJustDowned] = useState<string | null>(null);
+  const downedRef = useRef<DownedStacksHandle>(null);
   const [runtimeSwitchKey, setRuntimeSwitchKey] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [adminMismatch, setAdminMismatch] = useState(false);
@@ -167,11 +169,15 @@ export function StacksView({ onRuntimeChange, dockerMissing, layout = "poweruser
         ? prev
         : [...prev, { name: stack.Name, configFiles: splitConfigFiles(stack.ConfigFiles) }]
     );
+    setJustDowned(stack.Name);
   }, []);
 
   const handleUpComplete = useCallback((name: string) => {
     setManuallyDownedStacks(prev => prev.filter(d => d.name.toLowerCase() !== name.toLowerCase()));
+    setJustDowned(prev => prev?.toLowerCase() === name.toLowerCase() ? null : prev);
   }, []);
+
+  const dismissJustDowned = useCallback(() => setJustDowned(null), []);
 
   const handleBulkConfirm = useCallback(() => {
     const data = modals.getData("bulkConfirm");
@@ -203,6 +209,8 @@ export function StacksView({ onRuntimeChange, dockerMissing, layout = "poweruser
 
   const { sharedNetworks: downSharedNetworks, loading: downNetworksLoading } =
     useSharedNetworks(downTarget?.Name ?? "", downTarget !== null);
+
+  const dialogOpen = downTarget !== null || killTarget !== null || MODAL_NAMES.some(name => modals.isOpen(name));
 
   useAutoRefresh(refresh, error ? 6000 : 1500, activeOps > 0);
 
@@ -418,6 +426,7 @@ export function StacksView({ onRuntimeChange, dockerMissing, layout = "poweruser
               <RuntimeToggle
                 onRuntimeChange={(r) => {
                   setRuntimeSwitchKey(k => k + 1);
+                  setJustDowned(null);
                   reset();
                   setSelected(new Set());
                   setShowBulkBar(false);
@@ -433,201 +442,201 @@ export function StacksView({ onRuntimeChange, dockerMissing, layout = "poweruser
         </ToolbarContent>
       </Toolbar>
 
-      {error && (
-        <Alert
-          variant="danger"
-          isInline
-          title={t("stacks.load_failed")}
-          style={{ marginBottom: "1rem" }}
-          actionLinks={<Button variant="link" size="sm" onClick={refresh}>{t("common.retry")}</Button>}
-        >
-          {error}
-        </Alert>
-      )}
+      <div className="sv-entries" data-testid="sv-entries">
+        {error && (
+          <Alert
+            variant="danger"
+            isInline
+            title={t("stacks.load_failed")}
+            style={{ marginBottom: "1rem" }}
+            actionLinks={<Button variant="link" size="sm" onClick={refresh}>{t("common.retry")}</Button>}
+          >
+            {error}
+          </Alert>
+        )}
 
-      {!error && (loading && stacks.length === 0 ? (
-        <StackSkeleton />
-      ) : stacks.length === 0 ? (
-        <EmptyState headingLevel="h3" titleText={t("stacks.empty_title")} icon={undefined}>
-          <EmptyStateBody>
-            {t("stacks.empty_body")}
-          </EmptyStateBody>
-          <EmptyStateFooter>
-            <EmptyStateActions>
-              <Button
-                variant="primary"
-                icon={<PlusCircleIcon />}
-                onClick={() => {
-                  document.querySelector<HTMLButtonElement>(".dss-import-bar button")?.click();
-                }}
-              >
-                {t("stacks.empty_create")}
-              </Button>
-              <Button
-                variant="link"
-                icon={<FolderOpenIcon />}
-                onClick={() => {
-                  const importBtn = document.querySelectorAll<HTMLButtonElement>(".dss-import-bar button")[1];
-                  importBtn?.click();
-                }}
-              >
-                {t("stacks.empty_import")}
-              </Button>
-            </EmptyStateActions>
-          </EmptyStateFooter>
-        </EmptyState>
-      ) : displayedStacks.length === 0 && (searchTerm || activeFilters.size > 0) ? (
-        <EmptyState headingLevel="h3" titleText={t("stacks.no_results_title")}>
-          <EmptyStateBody>{t("stacks.no_results_body")}</EmptyStateBody>
-          <EmptyStateFooter>
-            <EmptyStateActions>
-              <Button variant="link" onClick={clearFilters}>
-                {t("stacks.clear_filters")}
-              </Button>
-            </EmptyStateActions>
-          </EmptyStateFooter>
-        </EmptyState>
-      ) : layout === "minimal" ? (
-        <div className="sv-minimal-grid">
-          {displayedStacks.map(stack => (
-            <MinimalCard
-              key={stack.Name}
-              stack={stack}
-              expanded={expanded.has(stack.Name)}
-              onToggle={() => toggleExpanded(stack.Name)}
-              onLogs={() => modals.open("logs", stack)}
-              onYaml={() => modals.open("yaml", stack)}
-              onInfo={() => modals.open("info", stack)}
-              onDown={() => openDown(stack)}
-              onKill={() => openKill(stack)}
-              onUp={() => modals.open("upConfirm", stack)}
-              onPull={() => modals.open("pullConfirm", stack)}
-              onEvents={() => modals.open("events", stack)}
-              onTop={() => modals.open("top", stack)}
-              onExec={() => modals.open("exec", stack)}
-              onRun={() => modals.open("run", stack)}
-              onPrune={() => modals.open("prune", stack)}
-              onBackup={() => modals.open("backup", stack)}
-              onScale={() => modals.open("scale", stack)}
-              onActingChange={onActingChange}
-              onRefresh={refresh}
-              isSelected={selected.has(stack.Name)}
-              onToggleSelect={() => toggleSelect(stack.Name)}
-              globalActing={activeOps > 0}
-            />
-          ))}
-        </div>
-      ) : layout === "pretty" ? (
-        <div className="sv-pretty-grid">
-          {displayedStacks.map(stack => (
-            <PrettyCard
-              key={stack.Name}
-              stack={stack}
-              expanded={expanded.has(stack.Name)}
-              onToggle={() => toggleExpanded(stack.Name)}
-              onLogs={() => modals.open("logs", stack)}
-              onYaml={() => modals.open("yaml", stack)}
-              onInfo={() => modals.open("info", stack)}
-              onDown={() => openDown(stack)}
-              onKill={() => openKill(stack)}
-              onUp={() => modals.open("upConfirm", stack)}
-              onPull={() => modals.open("pullConfirm", stack)}
-              onEvents={() => modals.open("events", stack)}
-              onTop={() => modals.open("top", stack)}
-              onExec={() => modals.open("exec", stack)}
-              onRun={() => modals.open("run", stack)}
-              onPrune={() => modals.open("prune", stack)}
-              onBackup={() => modals.open("backup", stack)}
-              onScale={() => modals.open("scale", stack)}
-              onActingChange={onActingChange}
-              onRefresh={refresh}
-              isSelected={selected.has(stack.Name)}
-              onToggleSelect={() => toggleSelect(stack.Name)}
-              globalActing={activeOps > 0}
-            />
-          ))}
-        </div>
-      ) : layout === "unix" ? (
-        <div className="sv-unix-container">
-          <div className="sv-unix-header">
-            <span />
-            <span className="sv-unix-header-col">NAME</span>
-            <span className="sv-unix-header-col">STATUS</span>
-            <span className="sv-unix-header-col sv-unix-header-col--right">SVC</span>
-            <span className="sv-unix-header-col sv-unix-header-col--right">CPU</span>
-            <span className="sv-unix-header-col sv-unix-header-col--right">MEM</span>
-            <span className="sv-unix-header-col">PORTS</span>
-            <span className="sv-unix-header-col sv-unix-header-col--right">ACTIONS</span>
+        {!error && (loading && stacks.length === 0 ? (
+          <StackSkeleton />
+        ) : stacks.length === 0 ? (
+          <EmptyState headingLevel="h3" titleText={t("stacks.empty_title")} icon={undefined}>
+            <EmptyStateBody>
+              {t("stacks.empty_body")}
+            </EmptyStateBody>
+            <EmptyStateFooter>
+              <EmptyStateActions>
+                <Button
+                  variant="primary"
+                  icon={<PlusCircleIcon />}
+                  onClick={() => downedRef.current?.openCreate()}
+                >
+                  {t("stacks.empty_create")}
+                </Button>
+                <Button
+                  variant="link"
+                  icon={<FolderOpenIcon />}
+                  onClick={() => downedRef.current?.openDowned()}
+                >
+                  {t("stacks.empty_import")}
+                </Button>
+              </EmptyStateActions>
+            </EmptyStateFooter>
+          </EmptyState>
+        ) : displayedStacks.length === 0 && (searchTerm || activeFilters.size > 0) ? (
+          <EmptyState headingLevel="h3" titleText={t("stacks.no_results_title")}>
+            <EmptyStateBody>{t("stacks.no_results_body")}</EmptyStateBody>
+            <EmptyStateFooter>
+              <EmptyStateActions>
+                <Button variant="link" onClick={clearFilters}>
+                  {t("stacks.clear_filters")}
+                </Button>
+              </EmptyStateActions>
+            </EmptyStateFooter>
+          </EmptyState>
+        ) : layout === "minimal" ? (
+          <div className="sv-minimal-grid">
+            {displayedStacks.map(stack => (
+              <MinimalCard
+                key={stack.Name}
+                stack={stack}
+                expanded={expanded.has(stack.Name)}
+                onToggle={() => toggleExpanded(stack.Name)}
+                onLogs={() => modals.open("logs", stack)}
+                onYaml={() => modals.open("yaml", stack)}
+                onInfo={() => modals.open("info", stack)}
+                onDown={() => openDown(stack)}
+                onKill={() => openKill(stack)}
+                onUp={() => modals.open("upConfirm", stack)}
+                onPull={() => modals.open("pullConfirm", stack)}
+                onEvents={() => modals.open("events", stack)}
+                onTop={() => modals.open("top", stack)}
+                onExec={() => modals.open("exec", stack)}
+                onRun={() => modals.open("run", stack)}
+                onPrune={() => modals.open("prune", stack)}
+                onBackup={() => modals.open("backup", stack)}
+                onScale={() => modals.open("scale", stack)}
+                onActingChange={onActingChange}
+                onRefresh={refresh}
+                isSelected={selected.has(stack.Name)}
+                onToggleSelect={() => toggleSelect(stack.Name)}
+                globalActing={activeOps > 0}
+              />
+            ))}
           </div>
-          {displayedStacks.map(stack => (
-            <UnixRow
-              key={stack.Name}
-              stack={stack}
-              expanded={expanded.has(stack.Name)}
-              onToggle={() => toggleExpanded(stack.Name)}
-              onLogs={() => modals.open("logs", stack)}
-              onYaml={() => modals.open("yaml", stack)}
-              onInfo={() => modals.open("info", stack)}
-              onDown={() => openDown(stack)}
-              onKill={() => openKill(stack)}
-              onUp={() => modals.open("upConfirm", stack)}
-              onPull={() => modals.open("pullConfirm", stack)}
-              onEvents={() => modals.open("events", stack)}
-              onTop={() => modals.open("top", stack)}
-              onExec={() => modals.open("exec", stack)}
-              onRun={() => modals.open("run", stack)}
-              onPrune={() => modals.open("prune", stack)}
-              onBackup={() => modals.open("backup", stack)}
-              onScale={() => modals.open("scale", stack)}
-              onActingChange={onActingChange}
-              onRefresh={refresh}
-              isSelected={selected.has(stack.Name)}
-              onToggleSelect={() => toggleSelect(stack.Name)}
-              globalActing={activeOps > 0}
-            />
-          ))}
-        </div>
-      ) : (
-        <DataList aria-label={t("stacks.aria_label")} isCompact>
-          {displayedStacks.map(stack => (
-            <StackRow
-              key={stack.Name}
-              stack={stack}
-              expanded={expanded.has(stack.Name)}
-              onToggle={() => toggleExpanded(stack.Name)}
-              onLogs={() => modals.open("logs", stack)}
-              onYaml={() => modals.open("yaml", stack)}
-              onInfo={() => modals.open("info", stack)}
-              onDown={() => openDown(stack)}
-              onKill={() => openKill(stack)}
-              onUp={() => modals.open("upConfirm", stack)}
-              onPull={() => modals.open("pullConfirm", stack)}
-              onEvents={() => modals.open("events", stack)}
-              onTop={() => modals.open("top", stack)}
-              onExec={() => modals.open("exec", stack)}
-              onRun={() => modals.open("run", stack)}
-              onPrune={() => modals.open("prune", stack)}
-              onBackup={() => modals.open("backup", stack)}
-              onScale={() => modals.open("scale", stack)}
-              onActingChange={onActingChange}
-              onRefresh={refresh}
-              isSelected={selected.has(stack.Name)}
-              onToggleSelect={() => toggleSelect(stack.Name)}
-              anySelected={selected.size > 0}
-              globalActing={activeOps > 0}
-            />
-          ))}
-        </DataList>
-      ))}
+        ) : layout === "pretty" ? (
+          <div className="sv-pretty-grid">
+            {displayedStacks.map(stack => (
+              <PrettyCard
+                key={stack.Name}
+                stack={stack}
+                expanded={expanded.has(stack.Name)}
+                onToggle={() => toggleExpanded(stack.Name)}
+                onLogs={() => modals.open("logs", stack)}
+                onYaml={() => modals.open("yaml", stack)}
+                onInfo={() => modals.open("info", stack)}
+                onDown={() => openDown(stack)}
+                onKill={() => openKill(stack)}
+                onUp={() => modals.open("upConfirm", stack)}
+                onPull={() => modals.open("pullConfirm", stack)}
+                onEvents={() => modals.open("events", stack)}
+                onTop={() => modals.open("top", stack)}
+                onExec={() => modals.open("exec", stack)}
+                onRun={() => modals.open("run", stack)}
+                onPrune={() => modals.open("prune", stack)}
+                onBackup={() => modals.open("backup", stack)}
+                onScale={() => modals.open("scale", stack)}
+                onActingChange={onActingChange}
+                onRefresh={refresh}
+                isSelected={selected.has(stack.Name)}
+                onToggleSelect={() => toggleSelect(stack.Name)}
+                globalActing={activeOps > 0}
+              />
+            ))}
+          </div>
+        ) : layout === "unix" ? (
+          <div className="sv-unix-container">
+            <div className="sv-unix-header">
+              <span />
+              <span className="sv-unix-header-col">NAME</span>
+              <span className="sv-unix-header-col">STATUS</span>
+              <span className="sv-unix-header-col sv-unix-header-col--right">SVC</span>
+              <span className="sv-unix-header-col sv-unix-header-col--right">CPU</span>
+              <span className="sv-unix-header-col sv-unix-header-col--right">MEM</span>
+              <span className="sv-unix-header-col">PORTS</span>
+              <span className="sv-unix-header-col sv-unix-header-col--right">ACTIONS</span>
+            </div>
+            {displayedStacks.map(stack => (
+              <UnixRow
+                key={stack.Name}
+                stack={stack}
+                expanded={expanded.has(stack.Name)}
+                onToggle={() => toggleExpanded(stack.Name)}
+                onLogs={() => modals.open("logs", stack)}
+                onYaml={() => modals.open("yaml", stack)}
+                onInfo={() => modals.open("info", stack)}
+                onDown={() => openDown(stack)}
+                onKill={() => openKill(stack)}
+                onUp={() => modals.open("upConfirm", stack)}
+                onPull={() => modals.open("pullConfirm", stack)}
+                onEvents={() => modals.open("events", stack)}
+                onTop={() => modals.open("top", stack)}
+                onExec={() => modals.open("exec", stack)}
+                onRun={() => modals.open("run", stack)}
+                onPrune={() => modals.open("prune", stack)}
+                onBackup={() => modals.open("backup", stack)}
+                onScale={() => modals.open("scale", stack)}
+                onActingChange={onActingChange}
+                onRefresh={refresh}
+                isSelected={selected.has(stack.Name)}
+                onToggleSelect={() => toggleSelect(stack.Name)}
+                globalActing={activeOps > 0}
+              />
+            ))}
+          </div>
+        ) : (
+          <DataList aria-label={t("stacks.aria_label")} isCompact>
+            {displayedStacks.map(stack => (
+              <StackRow
+                key={stack.Name}
+                stack={stack}
+                expanded={expanded.has(stack.Name)}
+                onToggle={() => toggleExpanded(stack.Name)}
+                onLogs={() => modals.open("logs", stack)}
+                onYaml={() => modals.open("yaml", stack)}
+                onInfo={() => modals.open("info", stack)}
+                onDown={() => openDown(stack)}
+                onKill={() => openKill(stack)}
+                onUp={() => modals.open("upConfirm", stack)}
+                onPull={() => modals.open("pullConfirm", stack)}
+                onEvents={() => modals.open("events", stack)}
+                onTop={() => modals.open("top", stack)}
+                onExec={() => modals.open("exec", stack)}
+                onRun={() => modals.open("run", stack)}
+                onPrune={() => modals.open("prune", stack)}
+                onBackup={() => modals.open("backup", stack)}
+                onScale={() => modals.open("scale", stack)}
+                onActingChange={onActingChange}
+                onRefresh={refresh}
+                isSelected={selected.has(stack.Name)}
+                onToggleSelect={() => toggleSelect(stack.Name)}
+                anySelected={selected.size > 0}
+                globalActing={activeOps > 0}
+              />
+            ))}
+          </DataList>
+        ))}
 
-      {loading && stacks.length > 0 && (
-        <div className="sv-refresh-indicator" aria-label={t("stacks.refreshing")}>
-          <Spinner size="sm" />
-        </div>
-      )}
+        {loading && stacks.length > 0 && (
+          <div className="sv-refresh-indicator" aria-label={t("stacks.refreshing")}>
+            <Spinner size="sm" />
+          </div>
+        )}
+      </div>
 
       <DownedStacksSection
         key={runtimeSwitchKey}
+        ref={downedRef}
+        justDowned={dialogOpen ? null : justDowned}
+        onJustDownedDismiss={dismissJustDowned}
         stacks={stacks}
         manuallyDownedStacks={manuallyDownedStacks}
         onRefresh={refresh}

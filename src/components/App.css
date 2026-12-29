@@ -1,0 +1,42 @@
+/* The page fills the plugin frame and only the stack entries scroll: the toolbar
+   stays above them, the action bar and the footer below. A frame too low to leave
+   room for the entries scrolls as a whole instead. */
+@media (min-height: 30rem) {
+  .cc-app {
+    height: 100vh;
+  }
+
+  .cc-app > .cc-page {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .cc-page .pf-v6-c-page__main-container {
+    align-self: stretch;
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .cc-page .pf-v6-c-page__main {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .cc-page .pf-v6-c-page__main-section.pf-m-fill {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .cc-page .cc-footer {
+    flex: none;
+  }
+
+  .cc-page .sv-entries {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+}

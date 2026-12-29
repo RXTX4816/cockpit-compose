@@ -1,7 +1,7 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { loginWithAdminAccess } from './helpers/admin';
 import { baseData } from './helpers/base';
-import { closeUpProgress, ensureDown, stackRow, downStack } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downStack, ensureDown, openDowned, stackRow } from './helpers/stacks';
 import { sshExec } from './helpers/vm';
 
 const SUPERUSER_DIR = '/home/test/testcompose/superuser-test';
@@ -43,12 +43,14 @@ test('Compose file owned by root: Administrative access lets Up escalate and act
     await baseData(page);
     await ensureDown(page, 'superuser-test');
 
+    await openDowned(page);
     const downed = page.locator('[data-status="down"]').filter({ has: page.locator('#dss-name-superuser-test') });
     await expect(downed).toBeVisible({ timeout: 10000 });
     await downed.getByRole('button', { name: 'Up', exact: true }).click();
     await page.getByRole('dialog', { name: /Confirm up.*superuser-test/ }).getByRole('button', { name: 'Up', exact: true }).click();
     const progress = page.getByRole('dialog', { name: /^Up.*superuser-test/ });
     await closeUpProgress(progress);
+    await closeReturnedDowned(page);
 
     // Real effect: the container actually started under the escalated command
     // against the root-owned compose directory — not just a UI success message

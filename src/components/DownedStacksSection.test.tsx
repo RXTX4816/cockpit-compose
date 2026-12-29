@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
-import { DownedStacksSection, inferComposeRoot } from "./DownedStacksSection";
+import { createRef, type ReactElement } from "react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { DownedStacksSection, inferComposeRoot, type DownedStacksHandle } from "./DownedStacksSection";
 
 vi.mock("../hooks/useDownedStacksScan", () => ({
   useDownedStacksScan: vi.fn(),
@@ -141,9 +142,15 @@ const defaultProps = {
   onUpComplete: noop,
 };
 
-/** Helper: expand the import panel */
-function expandImport() {
-  fireEvent.click(screen.getByRole("button", { name: /Import/i }));
+/** Opens the downed stacks dialog from the action bar, in whichever layout is rendered. */
+function openDowned() {
+  fireEvent.click(screen.getByRole("button", { name: /downed/i }));
+}
+
+function renderOpen(ui: ReactElement) {
+  const result = render(ui);
+  openDowned();
+  return result;
 }
 
 describe("inferComposeRoot", () => {
@@ -191,44 +198,102 @@ describe("DownedStacksSection — Create button", () => {
   });
 });
 
-describe("DownedStacksSection — Import toggle", () => {
-  it("renders Import button by default", () => {
-    render(<DownedStacksSection {...defaultProps} />);
-    expect(screen.getByRole("button", { name: /Import/i })).toBeInTheDocument();
-  });
+describe("DownedStacksSection — downed stacks dialog", () => {
+  const stackA = { name: "alpha", configFiles: ["/etc/compose/alpha/compose.yml"] };
+  const stackB = { name: "beta", configFiles: ["/etc/compose/beta/compose.yml"] };
+  const dialog = () => screen.queryByRole("dialog", { name: "Downed stacks" });
 
-  it("controls are hidden before Import is clicked", () => {
+  it("stays closed until the button is clicked", () => {
+    mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [stackA], hasScanned: true }));
     render(<DownedStacksSection {...defaultProps} />);
-    expect(screen.queryByPlaceholderText(/Type compose root/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Scan$/i })).not.toBeInTheDocument();
-  });
-
-  it("controls are visible after Import is clicked", () => {
-    render(<DownedStacksSection {...defaultProps} />);
-    expandImport();
+    expect(dialog()).not.toBeInTheDocument();
+    expect(screen.queryByText("alpha")).not.toBeInTheDocument();
+    openDowned();
+    expect(dialog()).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Type compose root/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Scan$/i })).toBeInTheDocument();
+    expect(screen.getByText("alpha")).toBeInTheDocument();
   });
 
-  it("clicking Import again collapses the controls", () => {
+  it("closes with its close button", async () => {
+    renderOpen(<DownedStacksSection {...defaultProps} />);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+  });
+
+  it("shows no count before anything was scanned or taken down", () => {
     render(<DownedStacksSection {...defaultProps} />);
-    expandImport();
-    expect(screen.getByPlaceholderText(/Type compose root/i)).toBeInTheDocument();
-    expandImport(); // collapse
-    expect(screen.queryByPlaceholderText(/Type compose root/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /downed/i })).toHaveAccessibleName("Downed stacks");
+  });
+
+  it.each([
+    ["poweruser", /^Downed stacks\s*2$/],
+    ["pretty", /^Downed stacks\s*2$/],
+    ["minimal", "Downed stacks (2)"],
+    ["unix", "[downed 2]"],
+  ] as const)("shows the count on the %s button", (layout, name) => {
+    mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [stackA], hasScanned: true }));
+    render(<DownedStacksSection {...defaultProps} layout={layout} manuallyDownedStacks={[stackB]} />);
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  });
+
+  it("makes way for a stack's own dialog and comes back with the selection kept", async () => {
+    mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [stackA, stackB], hasScanned: true }));
+    renderOpen(<DownedStacksSection {...defaultProps} />);
+    fireEvent.click(screen.getByLabelText("Select alpha"));
+    fireEvent.click(screen.getAllByRole("button", { name: /delete compose file/i })[1]);
+    expect(screen.getByTestId("delete-modal")).toBeInTheDocument();
+    await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "CloseDelete" }));
+    expect(dialog()).toBeInTheDocument();
+    expect(screen.getByLabelText("Select alpha")).toBeChecked();
+    expect(screen.getByLabelText("Select beta")).not.toBeChecked();
+  });
+
+  it.each(["poweruser", "pretty", "minimal", "unix"] as const)("opens through its ref in the %s layout", async (layout) => {
+    const ref = createRef<DownedStacksHandle>();
+    render(<DownedStacksSection {...defaultProps} layout={layout} ref={ref} />);
+    act(() => ref.current?.openDowned());
+    expect(dialog()).toBeInTheDocument();
+    act(() => ref.current?.openCreate());
+    expect(screen.getByTestId("create-modal")).toBeInTheDocument();
+    await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+  });
+});
+
+describe("DownedStacksSection — toast after a down", () => {
+  const downed = { name: "alpha", configFiles: ["/etc/compose/alpha/compose.yml"] };
+  const message = "alpha is now in the downed stacks";
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("offers to show the downed stacks", () => {
+    const onDismiss = vi.fn();
+    render(<DownedStacksSection {...defaultProps} manuallyDownedStacks={[downed]} justDowned="alpha" onJustDownedDismiss={onDismiss} />);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(screen.getByRole("dialog", { name: "Downed stacks" })).toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+    expect(onDismiss).toHaveBeenCalled();
+  });
+
+  it("goes away by itself", () => {
+    const onDismiss = vi.fn();
+    render(<DownedStacksSection {...defaultProps} manuallyDownedStacks={[downed]} justDowned="alpha" onJustDownedDismiss={onDismiss} />);
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(onDismiss).toHaveBeenCalled();
   });
 });
 
 describe("DownedStacksSection — controls", () => {
   it("Scan button is disabled when input is empty", () => {
-    render(<DownedStacksSection {...defaultProps} />);
-    expandImport();
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.getByRole("button", { name: /^Scan$/i })).toBeDisabled();
   });
 
   it("Scan button is enabled after typing a path", () => {
-    render(<DownedStacksSection {...defaultProps} />);
-    expandImport();
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.change(screen.getByPlaceholderText(/Type compose root/i), {
       target: { value: "/etc/docker/compose" },
     });
@@ -236,8 +301,7 @@ describe("DownedStacksSection — controls", () => {
   });
 
   it("clicking Scan calls scan()", () => {
-    render(<DownedStacksSection {...defaultProps} />);
-    expandImport();
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.change(screen.getByPlaceholderText(/Type compose root/i), {
       target: { value: "/etc/docker/compose" },
     });
@@ -246,8 +310,7 @@ describe("DownedStacksSection — controls", () => {
   });
 
   it("Find best match is disabled when no active stacks", () => {
-    render(<DownedStacksSection {...defaultProps} stacks={[]} />);
-    expandImport();
+    renderOpen(<DownedStacksSection {...defaultProps} stacks={[]} />);
     expect(screen.getByRole("button", { name: /Find best match/i })).toBeDisabled();
   });
 
@@ -256,8 +319,7 @@ describe("DownedStacksSection — controls", () => {
       { Name: "a", Status: "", ConfigFiles: "/etc/docker/compose/a/docker-compose.yml" },
       { Name: "b", Status: "", ConfigFiles: "/etc/docker/compose/b/compose.yml" },
     ];
-    render(<DownedStacksSection {...defaultProps} stacks={stacks} />);
-    expandImport();
+    renderOpen(<DownedStacksSection {...defaultProps} stacks={stacks} />);
     fireEvent.click(screen.getByRole("button", { name: /Find best match/i }));
     const input = screen.getByPlaceholderText(/Type compose root/i) as HTMLInputElement;
     expect(input.value).toBe("/etc/docker/compose");
@@ -268,10 +330,8 @@ describe("DownedStacksSection — controls", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
-    // results visible even before opening import
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.getByText("myapp")).toBeInTheDocument();
-    expandImport();
     // typing does not clear
     fireEvent.change(screen.getByPlaceholderText(/Type compose root/i), {
       target: { value: "/other/path" },
@@ -280,33 +340,33 @@ describe("DownedStacksSection — controls", () => {
   });
 });
 
-describe("DownedStacksSection — Down section content", () => {
-  it("renders nothing in the Down section when no content", () => {
-    render(<DownedStacksSection {...defaultProps} />);
-    expect(screen.queryByText(/^Down$/i)).not.toBeInTheDocument();
+describe("DownedStacksSection — dialog content", () => {
+  it("says what to do before the first scan", () => {
+    renderOpen(<DownedStacksSection {...defaultProps} />);
+    expect(screen.getByText(/Scan a directory to find stacks/i)).toBeInTheDocument();
   });
 
-  it("shows Down separator when scanning", () => {
+  it("drops the hint while scanning", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ scanning: true }));
-    render(<DownedStacksSection {...defaultProps} />);
-    expect(screen.getByText(/^Down$/i)).toBeInTheDocument();
+    renderOpen(<DownedStacksSection {...defaultProps} />);
+    expect(screen.queryByText(/Scan a directory to find stacks/i)).not.toBeInTheDocument();
   });
 
   it("shows warning when scan finds nothing (hasScanned=true)", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.getByText(/Nothing found/i)).toBeInTheDocument();
     expect(screen.getByText(/Are you sure this is a compose parent directory/i)).toBeInTheDocument();
   });
 
   it("does not show empty warning when hasScanned=false", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.queryByText(/Nothing found/i)).not.toBeInTheDocument();
   });
 
   it("shows error when scan fails", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ error: "No such file or directory" }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.getByText(/Scan failed/i)).toBeInTheDocument();
     expect(screen.getByText(/No such file or directory/i)).toBeInTheDocument();
   });
@@ -318,14 +378,14 @@ describe("DownedStacksSection — Down section content", () => {
       ],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.getByText("myapp")).toBeInTheDocument();
     expect(screen.getByText("/etc/docker/compose/myapp")).toBeInTheDocument();
   });
 
   it("renders manually downed stacks even without a scan", () => {
     const manuallyDownedStacks = [{ name: "manual-app", configFiles: ["/tmp/manual-app/compose.yml"] }];
-    render(<DownedStacksSection {...defaultProps} manuallyDownedStacks={manuallyDownedStacks} />);
+    renderOpen(<DownedStacksSection {...defaultProps} manuallyDownedStacks={manuallyDownedStacks} />);
     expect(screen.getByText("manual-app")).toBeInTheDocument();
   });
 
@@ -335,7 +395,7 @@ describe("DownedStacksSection — Down section content", () => {
       hasScanned: true,
     }));
     const manuallyDownedStacks = [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }];
-    render(<DownedStacksSection {...defaultProps} manuallyDownedStacks={manuallyDownedStacks} />);
+    renderOpen(<DownedStacksSection {...defaultProps} manuallyDownedStacks={manuallyDownedStacks} />);
     expect(screen.getAllByText("myapp")).toHaveLength(1);
   });
 
@@ -344,7 +404,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /^Up$/i }));
     expect(screen.getByTestId("up-confirm-modal")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /ConfirmUp/i }));
@@ -360,10 +420,10 @@ describe("DownedStacksSection — Down section content", () => {
     }));
     const onRefresh = vi.fn();
     const onUpComplete = vi.fn();
-    render(<DownedStacksSection {...defaultProps} onRefresh={onRefresh} onUpComplete={onUpComplete} />);
+    renderOpen(<DownedStacksSection {...defaultProps} onRefresh={onRefresh} onUpComplete={onUpComplete} />);
     fireEvent.click(screen.getByRole("button", { name: /^Up$/i }));
     fireEvent.click(screen.getByRole("button", { name: /ConfirmUp/i }));
-    fireEvent.click(screen.getByRole("button", { name: /^Close$/ }));
+    fireEvent.click(within(screen.getByTestId("up-modal")).getByRole("button", { name: /^Close$/ }));
     expect(onUpComplete).toHaveBeenCalledWith("myapp");
     expect(onRefresh).toHaveBeenCalledOnce();
     expect(noopRemove).toHaveBeenCalledWith("myapp");
@@ -377,7 +437,7 @@ describe("DownedStacksSection — Down section content", () => {
     }));
     const onRefresh = vi.fn();
     const onUpComplete = vi.fn();
-    render(<DownedStacksSection {...defaultProps} onRefresh={onRefresh} onUpComplete={onUpComplete} />);
+    renderOpen(<DownedStacksSection {...defaultProps} onRefresh={onRefresh} onUpComplete={onUpComplete} />);
     fireEvent.click(screen.getByRole("button", { name: /^Up$/i }));
     fireEvent.click(screen.getByRole("button", { name: /ConfirmUp/i }));
     fireEvent.click(screen.getByRole("button", { name: /CloseFailed/i }));
@@ -392,7 +452,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /delete compose file/i }));
     expect(screen.getByTestId("delete-modal")).toBeInTheDocument();
     expect(screen.getByText("DeleteModal:myapp")).toBeInTheDocument();
@@ -405,7 +465,7 @@ describe("DownedStacksSection — Down section content", () => {
       removeStack: noopRemove,
     }));
     const onUpComplete = vi.fn();
-    render(<DownedStacksSection {...defaultProps} onUpComplete={onUpComplete} />);
+    renderOpen(<DownedStacksSection {...defaultProps} onUpComplete={onUpComplete} />);
     fireEvent.click(screen.getByRole("button", { name: /delete compose file/i }));
     fireEvent.click(screen.getByRole("button", { name: /ConfirmDelete/i }));
     expect(noopRemove).toHaveBeenCalledWith("myapp");
@@ -418,7 +478,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /Edit/i }));
     expect(screen.getByTestId("yaml-modal")).toBeInTheDocument();
   });
@@ -428,7 +488,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.queryByRole("button", { name: /Info/i })).not.toBeInTheDocument();
   });
 
@@ -443,7 +503,7 @@ describe("DownedStacksSection — Down section content", () => {
       }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     // Second line shows combined filenames
     expect(screen.getByText(/docker-compose\.yml \+ docker-compose\.override\.yml/)).toBeInTheDocument();
   });
@@ -453,7 +513,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /^Up$/i }));
     expect(screen.getByTestId("up-confirm-modal")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "CancelConfirm" }));
@@ -468,7 +528,7 @@ describe("DownedStacksSection — Down section content", () => {
       hasScanned: true,
       updateStack,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /Edit/i }));
     expect(screen.getByTestId("yaml-modal")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "AddFile" }));
@@ -482,7 +542,7 @@ describe("DownedStacksSection — Down section content", () => {
       hasScanned: true,
       updateStack,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /Edit/i }));
     fireEvent.click(screen.getByRole("button", { name: "RemoveFile" }));
     expect(updateStack).toHaveBeenCalled();
@@ -493,7 +553,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /delete compose file/i }));
     expect(screen.getByTestId("delete-modal")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "CloseDelete" }));
@@ -505,7 +565,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /backup/i }));
     expect(screen.getByTestId("backup-modal")).toBeInTheDocument();
   });
@@ -515,7 +575,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: /backup/i }));
     fireEvent.click(screen.getByRole("button", { name: "CloseBackup" }));
     expect(screen.queryByTestId("backup-modal")).not.toBeInTheDocument();
@@ -526,7 +586,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: "Prune" }));
     expect(screen.getByTestId("prune-modal")).toBeInTheDocument();
     expect(screen.getByTestId("prune-modal")).toHaveTextContent("PruneModal:myapp");
@@ -537,7 +597,7 @@ describe("DownedStacksSection — Down section content", () => {
       downedStacks: [{ name: "myapp", configFiles: ["/etc/docker/compose/myapp/docker-compose.yml"] }],
       hasScanned: true,
     }));
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByRole("button", { name: "Prune" }));
     fireEvent.click(screen.getByRole("button", { name: "ClosePrune" }));
     expect(screen.queryByTestId("prune-modal")).not.toBeInTheDocument();
@@ -588,19 +648,19 @@ describe("DownedStacksSection — bulk select-all and bulk Up", () => {
   });
 
   it("does not show the bulk bar when nothing is selected", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     expect(screen.queryByTestId("dss-bulk-bar")).not.toBeInTheDocument();
   });
 
   it("shows the bulk bar once a stack is selected", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByLabelText("Select alpha"));
     expect(screen.getByTestId("dss-bulk-bar")).toBeInTheDocument();
     expect(screen.getByText(/1 selected/i)).toBeInTheDocument();
   });
 
   it("select-all selects every downed stack", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByLabelText("Select alpha"));
     fireEvent.click(screen.getByTestId("dss-select-all"));
     expect(screen.getByText(/2 selected/i)).toBeInTheDocument();
@@ -609,7 +669,7 @@ describe("DownedStacksSection — bulk select-all and bulk Up", () => {
   });
 
   it("de-toggling select-all clears the selection but keeps the bar visible with the Up button disabled", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByLabelText("Select alpha"));
     fireEvent.click(screen.getByTestId("dss-select-all"));
     fireEvent.click(screen.getByTestId("dss-select-all"));
@@ -620,14 +680,14 @@ describe("DownedStacksSection — bulk select-all and bulk Up", () => {
   });
 
   it("clear selection button fully hides the bulk bar", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByLabelText("Select alpha"));
     fireEvent.click(screen.getByRole("button", { name: /clear selection/i }));
     expect(screen.queryByTestId("dss-bulk-bar")).not.toBeInTheDocument();
   });
 
   it("bulk Up opens the confirm modal, and confirming enqueues an up task per selected stack", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByLabelText("Select alpha"));
     fireEvent.click(screen.getByLabelText("Select beta"));
     fireEvent.click(within(screen.getByTestId("dss-bulk-bar")).getByRole("button", { name: "Up" }));
@@ -649,7 +709,7 @@ describe("DownedStacksSection — bulk select-all and bulk Up", () => {
     const onUpComplete = vi.fn();
     const onRefresh = vi.fn();
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [stackA, stackB], hasScanned: true, removeStack }));
-    render(<DownedStacksSection {...defaultProps} onUpComplete={onUpComplete} onRefresh={onRefresh} />);
+    renderOpen(<DownedStacksSection {...defaultProps} onUpComplete={onUpComplete} onRefresh={onRefresh} />);
     fireEvent.click(screen.getByLabelText("Select alpha"));
     fireEvent.click(within(screen.getByTestId("dss-bulk-bar")).getByRole("button", { name: "Up" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
@@ -662,7 +722,7 @@ describe("DownedStacksSection — bulk select-all and bulk Up", () => {
   });
 
   it("cancelling the bulk confirm modal keeps the selection intact", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByLabelText("Select alpha"));
     fireEvent.click(within(screen.getByTestId("dss-bulk-bar")).getByRole("button", { name: "Up" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -672,28 +732,28 @@ describe("DownedStacksSection — bulk select-all and bulk Up", () => {
   });
 
   it("clicking a default-layout row (not a button) toggles its selection", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getByText("alpha"));
     expect(screen.getByText(/1 selected/i)).toBeInTheDocument();
     expect(screen.getByLabelText("Select alpha")).toBeChecked();
   });
 
   it("clicking a button within a default-layout row does not toggle its selection", () => {
-    render(<DownedStacksSection {...defaultProps} />);
+    renderOpen(<DownedStacksSection {...defaultProps} />);
     fireEvent.click(screen.getAllByRole("button", { name: /^Up$/i })[0]);
     expect(screen.queryByTestId("dss-bulk-bar")).not.toBeInTheDocument();
   });
 
   it("clicking a pretty-layout card (not a button) toggles its selection", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [stackA, stackB], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="pretty" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="pretty" />);
     fireEvent.click(screen.getByText("alpha"));
     expect(screen.getByText(/1 selected/i)).toBeInTheDocument();
   });
 
   it("clicking the Up button within a pretty-layout card does not toggle its selection", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [stackA, stackB], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="pretty" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="pretty" />);
     fireEvent.click(screen.getAllByRole("button", { name: /up/i })[0]);
     expect(screen.queryByTestId("dss-bulk-bar")).not.toBeInTheDocument();
   });
@@ -742,26 +802,26 @@ describe("DownedStacksSection — layout variants", () => {
 
   it("renders stacks in minimal layout", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="minimal" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="minimal" />);
     expect(screen.getByText("my-app")).toBeInTheDocument();
   });
 
   it("triggers up confirm modal from minimal layout card click", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="minimal" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="minimal" />);
     fireEvent.click(screen.getByRole("button", { name: /start stack/i }));
     expect(screen.getByTestId("up-confirm-modal")).toBeInTheDocument();
   });
 
   it("renders stacks in pretty layout", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="pretty" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="pretty" />);
     expect(screen.getByText("my-app")).toBeInTheDocument();
   });
 
   it("triggers up confirm modal from pretty layout up button", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="pretty" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="pretty" />);
     const upBtn = document.querySelector(".dss-pretty-up") as HTMLElement;
     expect(upBtn).toBeTruthy();
     fireEvent.click(upBtn);
@@ -770,41 +830,41 @@ describe("DownedStacksSection — layout variants", () => {
 
   it("opens yaml modal from pretty layout edit button", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="pretty" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="pretty" />);
     fireEvent.click(screen.getByRole("button", { name: /edit compose/i }));
     expect(screen.getByTestId("yaml-modal")).toBeInTheDocument();
   });
 
   it("opens delete modal from pretty layout delete button", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="pretty" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="pretty" />);
     fireEvent.click(screen.getByRole("button", { name: /delete/i }));
     expect(screen.getByTestId("delete-modal")).toBeInTheDocument();
   });
 
   it("renders stacks in unix layout", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="unix" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="unix" />);
     expect(screen.getByText("my-app")).toBeInTheDocument();
   });
 
   it("triggers up confirm modal from unix layout [up] button", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="unix" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="unix" />);
     fireEvent.click(screen.getByText("[up]"));
     expect(screen.getByTestId("up-confirm-modal")).toBeInTheDocument();
   });
 
   it("opens yaml modal from unix layout [ed] button", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="unix" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="unix" />);
     fireEvent.click(screen.getByText("[ed]"));
     expect(screen.getByTestId("yaml-modal")).toBeInTheDocument();
   });
 
   it("opens delete modal from unix layout [del] button", () => {
     mockUseScan.mockReturnValue(defaultScanResult({ downedStacks: [downedStack], hasScanned: true }));
-    render(<DownedStacksSection {...defaultProps} layout="unix" />);
+    renderOpen(<DownedStacksSection {...defaultProps} layout="unix" />);
     fireEvent.click(screen.getByText("[del]"));
     expect(screen.getByTestId("delete-modal")).toBeInTheDocument();
   });

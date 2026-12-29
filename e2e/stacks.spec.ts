@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData, dismissStartupPodmanPrompt } from './helpers/base';
-import { downedCard, downStack, ensureDown, stackRow, upStack, withRunningStack } from './helpers/stacks';
+import { closeDowned, downedCard, downStack, ensureDown, openDowned, stackRow, upStack, withRunningStack } from './helpers/stacks';
 import { sshExec } from './helpers/vm';
 
 test('Compose Stacks heading is visible', async ({ pluginPage: page }) => {
@@ -10,6 +10,7 @@ test('Compose Stacks heading is visible', async ({ pluginPage: page }) => {
 
 test('scan finds pre-staged stacks', async ({ pluginPage: page }) => {
   await baseData(page);
+  await openDowned(page);
   // At least one stack card should appear; gotify is always present
   await expect(page.locator('#dss-name-gotify')).toBeVisible();
   await expect(page.locator('.dss-stack-name').first()).toBeVisible();
@@ -17,6 +18,7 @@ test('scan finds pre-staged stacks', async ({ pluginPage: page }) => {
 
 test('each found stack has an Edit compose file button', async ({ pluginPage: page }) => {
   await baseData(page);
+  await openDowned(page);
   await expect(downedCard(page, 'gotify').getByRole('button', { name: 'Edit compose file' })).toBeVisible();
 });
 
@@ -140,7 +142,9 @@ test('Expanded row\'s image link shows a real warning modal with the actual dest
 test('A real poll failure shows the load-failed alert, and Retry recovers once the runtime is fixed', async ({ pluginPage: page }, testInfo) => {
   test.setTimeout(60_000);
   await baseData(page);
+  await openDowned(page);
   await expect(page.locator('.dss-stack-name').first()).toBeVisible();
+  await closeDowned(page);
 
   // Break whichever runtime is actually active on this VM/project — podman
   // on podman-only VMs (baseData's dismissStartupPodmanPrompt already
@@ -183,6 +187,7 @@ test('A real poll failure shows the load-failed alert, and Retry recovers once t
   // alert clears and real stack data reloads, not just a UI reset.
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.getByText('Failed to load stacks', { exact: false })).not.toBeVisible({ timeout: 15000 });
+  await openDowned(page);
   await expect(page.locator('.dss-stack-name').first()).toBeVisible({ timeout: 10000 });
 });
 
@@ -205,9 +210,10 @@ test('Scan depth setting actually changes which compose files are found, not jus
   try {
     // baseData() already scans COMPOSE_DIR at the default depth (2) and
     // retries the whole open-fill-submit sequence against rootless Podman's
-    // flaky panel-state resets (see its own doc comment) — more robust than
+    // flaky state resets (see its own doc comment) — more robust than
     // a one-shot manual fill+Enter for this test's purposes.
     await baseData(page);
+    await openDowned(page);
     const depthValue = page.locator('.dss-stepper-value');
     await expect(depthValue).toHaveText('2');
     await expect(page.locator(`#dss-name-${INNER}`)).toHaveCount(0);

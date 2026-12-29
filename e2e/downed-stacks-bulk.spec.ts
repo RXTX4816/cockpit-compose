@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { downedCard, downStack, ensureDown, stackRow } from './helpers/stacks';
+import { closeReturnedDowned, downedCard, downStack, ensureDown, openDowned, stackRow } from './helpers/stacks';
 
 // `gotify` and `env-test` (see scripts/test-vm.config.sh) are both simple
 // single-service stacks safe to bulk-Up together.
@@ -18,6 +18,7 @@ test('Bulk Up on selected downed stacks actually starts every selected stack, no
   const p = page;
   await ensureDown(p, 'gotify');
   await ensureDown(p, 'env-test');
+  await openDowned(p);
 
   // Per docs/wiki/Bulk-Actions.md: the row checkbox is hidden until the row
   // is hovered/focused, or at least one stack is already selected — force
@@ -37,6 +38,7 @@ test('Bulk Up on selected downed stacks actually starts every selected stack, no
   await expect(confirm.getByText('env-test')).toBeVisible();
   await confirm.getByRole('button', { name: 'Up', exact: true }).click();
   await expect(confirm).not.toBeVisible();
+  await closeReturnedDowned(p);
 
   // Bulk actions run as background tasks (per docs/wiki/Bulk-Actions.md) —
   // real effect check is that BOTH stacks end up running, not just the modal closing.
@@ -49,6 +51,7 @@ test('Select all toggles every visible downed stack and shows an indeterminate s
   await baseData(page);
   const p = page;
   await ensureDown(p, 'gotify');
+  await openDowned(p);
 
   await downedCard(p, 'gotify').locator('input[type="checkbox"]').check({ force: true });
   const selectAll = p.getByTestId('dss-select-all');

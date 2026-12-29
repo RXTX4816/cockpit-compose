@@ -1,7 +1,9 @@
+import { useImperativeHandle, type Ref } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act, within } from "@testing-library/react";
 import type { ComposeStack, StackLeftovers } from "../../api";
 import type { DownedStack } from "../../hooks/useDownedStacksScan";
+import type { DownedStacksHandle } from "../DownedStacksSection";
 
 // --- Hook mocks ---
 vi.mock("../../hooks/useComposeStacks", () => ({ useComposeStacks: vi.fn() }));
@@ -47,10 +49,22 @@ vi.mock("./StackRow", () => ({
   ),
 }));
 
+const { downedHandle } = vi.hoisted(() => ({ downedHandle: { openCreate: vi.fn(), openDowned: vi.fn() } }));
 vi.mock("../DownedStacksSection", () => ({
-  DownedStacksSection: ({ manuallyDownedStacks }: { manuallyDownedStacks: DownedStack[] }) => (
-    <div data-testid="downed-section">{manuallyDownedStacks.length} downed</div>
-  ),
+  DownedStacksSection: ({ manuallyDownedStacks, justDowned, onJustDownedDismiss, ref }: {
+    manuallyDownedStacks: DownedStack[];
+    justDowned: string | null;
+    onJustDownedDismiss: () => void;
+    ref?: Ref<DownedStacksHandle>;
+  }) => {
+    useImperativeHandle(ref, () => downedHandle);
+    return (
+      <>
+        <div data-testid="downed-section">{manuallyDownedStacks.length} downed</div>
+        {justDowned && <button onClick={onJustDownedDismiss}>Dismiss {justDowned}</button>}
+      </>
+    );
+  },
 }));
 
 vi.mock("../LogsModal", () => ({ LogsModal: () => <div data-testid="logs-modal" /> }));
@@ -221,6 +235,18 @@ describe("StacksView — loading and empty states", () => {
   it("shows empty state when stacks is empty and not loading", () => {
     render(<StacksView />);
     expect(screen.getByText(/no compose stacks/i)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Create stack", downedHandle.openCreate, downedHandle.openDowned],
+    ["Import existing", downedHandle.openDowned, downedHandle.openCreate],
+  ])("empty state's %s button opens its own dialog", (name, opened, other) => {
+    opened.mockClear();
+    other.mockClear();
+    render(<StacksView />);
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(opened).toHaveBeenCalledOnce();
+    expect(other).not.toHaveBeenCalled();
   });
 
   it("shows error alert when error is set", () => {
@@ -441,6 +467,9 @@ describe("StacksView — handleDownComplete / handleUpComplete", () => {
     render(<StacksView />);
     act(() => { capturedOnComplete?.(stack); });
     expect(screen.getByTestId("downed-section")).toHaveTextContent("1 downed");
+    const notice = screen.getByRole("button", { name: `Dismiss ${stack.Name}` });
+    fireEvent.click(notice);
+    expect(notice).not.toBeInTheDocument();
   });
 });
 

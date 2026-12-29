@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { closeUpProgress, downStack, downedCard, ensureDown, stackRow } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedCard, downStack, ensureDown, openDowned, stackRow } from './helpers/stacks';
 import { containerName, engineCli, sshExec } from './helpers/vm';
 
 // Parametrized real-behavior checks for the pre-staged fixture stacks that
@@ -18,10 +18,12 @@ test.afterEach(async ({ pluginPage: page }) => {
 });
 
 async function up(page: import('@playwright/test').Page, name: string) {
+  await openDowned(page);
   await downedCard(page, name).getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: new RegExp(`Confirm up.*${name}`) }).getByRole('button', { name: 'Up', exact: true }).click();
   const progress = page.getByRole('dialog', { name: new RegExp(`^Up.*${name}`) });
   await closeUpProgress(progress);
+  await closeReturnedDowned(page);
 }
 
 test('healthcheck fixture: Stack Info reports the real health state the runtime is in', async ({ pluginPage: page }, testInfo) => {

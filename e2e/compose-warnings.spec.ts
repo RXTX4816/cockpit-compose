@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData, COMPOSE_DIR } from './helpers/base';
-import { closeUpProgress, downStack, downedCard, stackRow } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedCard, downStack, openDowned, stackRow } from './helpers/stacks';
 import { engineCli, sshExec } from './helpers/vm';
 
 // Compose 5.6.0 warns about spec-valid attributes that have no effect outside Swarm, and
@@ -46,6 +46,7 @@ test('Up lifts a Compose warning out of the log into a readable box', async ({ p
   test.setTimeout(120_000);
   await baseData(page);
 
+  await openDowned(page);
   await downedCard(page, STACK).getByRole('button', { name: 'Up', exact: true }).click();
   await page.getByRole('dialog', { name: new RegExp(`Confirm up.*${STACK}`) }).getByRole('button', { name: 'Up', exact: true }).click();
   const progress = page.getByRole('dialog', { name: new RegExp(`^Up.*${STACK}`) });
@@ -55,5 +56,6 @@ test('Up lifts a Compose warning out of the log into a readable box', async ({ p
   await expect(progress.locator('li', { hasText: 'service "web": deploy.update_config' })).toBeVisible();
   // A warning is not a failure: the stack still comes up.
   await closeUpProgress(progress, 90000);
+  await closeReturnedDowned(page);
   await expect(stackRow(page, STACK)).toHaveAttribute('data-status', /running/, { timeout: 30000 });
 });

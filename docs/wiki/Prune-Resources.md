@@ -97,7 +97,7 @@ The per-stack flow above can miss unused images in two common cases: a floating 
 
 ### Opening it
 
-The **Prune images** button sits at the right edge of the same toolbar row as **Create**, **Import**, and **Restore**, above the [downed stacks list](Importing-Stacks) (icon-only in Minimal/Unix layouts).
+The **Prune images** button sits at the right edge of the bar at the bottom of the dashboard, next to **Create**, **Downed stacks**, and **Restore** (icon-only in the Minimal layout).
 
 ### Preview and confirm
 

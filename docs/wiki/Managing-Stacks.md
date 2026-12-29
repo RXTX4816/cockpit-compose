@@ -71,7 +71,7 @@ If any of the stack's networks are also used by other running stacks, a warning 
 
 Click **Down (remove)** to proceed or **Cancel** to abort.
 
-After Down completes, the stack may reappear in the **Stopped / offline stacks** section if its compose file still exists on disk.
+After Down completes, the stack may reappear in the **Downed stacks** dialog if its compose file still exists on disk.
 
 ### When containers are left behind
 

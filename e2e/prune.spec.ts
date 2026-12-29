@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { closeUpProgress, downedCard, downStack, ensureDown, stackRow, upStack } from './helpers/stacks';
+import { closeReturnedDowned, closeUpProgress, downedCard, downStack, ensureDown, openDowned, stackRow, upStack } from './helpers/stacks';
 import { containerName, engineCli, sshExec } from './helpers/vm';
 
 // `volumes-test` (db+app, db uses a named volume `pgdata` — see
@@ -104,6 +104,7 @@ test('Down-Stack table Prune action removes a real unused image for a fully-down
   await upStack(page, 'gotify');
   await downStack(page, 'gotify');
 
+  await openDowned(page);
   const card = downedCard(page, 'gotify');
   await expect(card).toBeVisible();
 
@@ -139,6 +140,7 @@ test('Prune does not offer to remove an image another stack is still using', asy
     // and using the same nginx:alpine image.
     await downStack(page, 'shared-image-a_prunetest');
 
+    await openDowned(page);
     const card = downedCard(page, 'shared-image-a_prunetest');
     await card.getByRole('button', { name: 'Prune' }).click();
     const selectModal = page.getByRole('dialog', { name: /Prune resources — shared-image-a_prunetest/ });
@@ -176,11 +178,13 @@ test('Prune removes a real one-shot exited container by name', async ({ pluginPa
   // assertion ever catches a transient running moment. docker/podman still
   // tracks the exited container, so it stays in the running-stacks table
   // regardless of which of these statuses it lands on.
+  await openDowned(page);
   await downedCard(page, 'exited-containers_prunetest').getByRole('button', { name: 'Up', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: /Confirm up.*exited-containers_prunetest/ });
   await confirm.getByRole('button', { name: 'Up', exact: true }).click();
   const progress = page.getByRole('dialog', { name: /^Up.*exited-containers_prunetest/ });
   await closeUpProgress(progress);
+  await closeReturnedDowned(page);
 
   const row = stackRow(page, 'exited-containers_prunetest');
   await expect(row).toBeVisible({ timeout: 15000 });

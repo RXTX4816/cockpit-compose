@@ -1,5 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
+import { closeDowned, openDowned } from './helpers/stacks';
 import { sshExec } from './helpers/vm';
 
 // Requires both Docker and Podman installed — only `arch-both` has both, so
@@ -13,7 +14,9 @@ test('Switching to Podman shows the experimental-support confirm dialog and actu
   test.setTimeout(60_000);
   await baseData(page);
 
+  await openDowned(page);
   await expect(page.locator('.dss-stack-name').first()).toBeVisible();
+  await closeDowned(page);
   await page.getByRole('button', { name: 'Podman', exact: true }).click();
 
   const confirm = page.getByRole('dialog', { name: 'Switch to Podman' });
@@ -31,13 +34,17 @@ test('Switching to Podman shows the experimental-support confirm dialog and actu
   // stale Docker-backed cache.
   await expect(page.getByText('No compose stacks are running', { exact: false })).toBeVisible({ timeout: 10000 });
   await baseData(page);
+  await openDowned(page);
   await expect(page.locator('.dss-stack-name').first()).toBeVisible({ timeout: 10000 });
+  await closeDowned(page);
 
   // Switching back to Docker needs no confirmation.
   await page.getByRole('button', { name: 'Docker', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Docker', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await baseData(page);
+  await openDowned(page);
   await expect(page.locator('.dss-stack-name').first()).toBeVisible({ timeout: 10000 });
+  await closeDowned(page);
 });
 
 // Regression coverage for §6.20/6.21's "not installed" revert: temporarily

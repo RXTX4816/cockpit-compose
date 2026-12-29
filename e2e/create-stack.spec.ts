@@ -1,6 +1,6 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { baseData } from './helpers/base';
-import { downedCard } from './helpers/stacks';
+import { downedCard, openDowned } from './helpers/stacks';
 
 const NAME = 'e2e-create-test';
 // "Compose root directory" is the *parent* dir — the app creates `{DIR}/{NAME}`
@@ -35,6 +35,7 @@ test('Create Stack (manual method) actually creates a compose file on disk', asy
 
   // Real effect: rescan and confirm the new stack directory is actually found on disk.
   await baseData(page);
+  await openDowned(page);
   await expect(page.locator(`#dss-name-${NAME}`)).toBeVisible({ timeout: 15000 });
 
   // Clean up: delete it so re-running this test (or others) starts fresh.
@@ -67,6 +68,7 @@ test('Create Stack (template method) writes the real template YAML to disk, edit
 
   // Real effect: rescan and confirm the file on disk actually contains the template content.
   await baseData(page);
+  await openDowned(page);
   const card = downedCard(page, TEMPLATE_NAME);
   await expect(card).toBeVisible({ timeout: 15000 });
   await card.getByRole('button', { name: 'Edit compose file' }).click({ force: true });
@@ -113,6 +115,7 @@ test('Create Stack (git URL method) clones a real repo and writes its actual com
   // Real effect: rescan and confirm the file on disk actually contains the
   // real cloned repo's content, not the editor's in-memory state.
   await baseData(page);
+  await openDowned(page);
   const card = downedCard(page, GIT_NAME);
   await expect(card).toBeVisible({ timeout: 15000 });
   await card.getByRole('button', { name: 'Edit compose file' }).click({ force: true });
@@ -157,6 +160,7 @@ test('Create Stack validation: invalid YAML shows a real error count, and Create
   await expect(modal).not.toBeVisible({ timeout: 15000 });
 
   await baseData(page);
+  await openDowned(page);
   await expect(page.locator(`#dss-name-${invalidName}`)).toBeVisible({ timeout: 15000 });
 
   // Clean up.

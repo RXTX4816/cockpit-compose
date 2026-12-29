@@ -1,6 +1,7 @@
 import { test, expect } from '@rxtx4816/cockpit-plugin-base-react/e2e';
 import { loginWithAdminAccess } from './helpers/admin';
 import { baseData } from './helpers/base';
+import { closeDowned, openDowned } from './helpers/stacks';
 
 /**
  * Regression coverage added alongside #242's fix: switching Rootless<->Rootful
@@ -31,9 +32,13 @@ test('Switching socket mode between Rootless and Rootful actually changes which 
   // against the rootful engine (not a stale rootless-fetched list still on
   // screen) — docs/testing.md's "stale-list refresh on switch".
   await expect(footer.getByText('Rootful', { exact: true })).toBeVisible({ timeout: 10000 });
+  await openDowned(page);
   await expect(page.locator('.dss-stack-name').first()).toBeVisible({ timeout: 10000 });
+  await closeDowned(page);
 
   await rootlessToggle.click();
   await expect(footer.getByText('Rootless', { exact: true })).toBeVisible({ timeout: 10000 });
+  await openDowned(page);
   await expect(page.locator('.dss-stack-name').first()).toBeVisible({ timeout: 10000 });
+  await closeDowned(page);
 });

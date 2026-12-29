@@ -6,13 +6,58 @@ export function downedCard(page: Page, name: string): Locator {
   return page.locator('[data-status="down"]').filter({ has: page.locator(`#dss-name-${name}`) });
 }
 
+/** The dialog holding the scan bar and the downed-stacks list. */
+export function downedDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: 'Downed stacks', exact: true });
+}
+
+/**
+ * Opens the downed-stacks dialog from the bottom bar, or keeps it open. While it is open the
+ * rest of the page is behind its backdrop: closeDowned() before using rows or the bottom bar.
+ *
+ * Retried as a whole because a runtime or socket switch remounts the section, which closes
+ * the dialog again.
+ */
+export async function openDowned(page: Page, timeout = 20000) {
+  const dialog = downedDialog(page);
+  await expect(async () => {
+    if (!(await dialog.isVisible())) {
+      await page.getByRole('button', { name: /^(\[downed|Downed stacks)/ }).click({ timeout: 1000 });
+    }
+    await expect(dialog).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout });
+}
+
+/**
+ * Closes the downed-stacks dialog if it is open. Waits for its box to leave the DOM, not just
+ * the accessibility tree: the backdrop still catches clicks while it fades out.
+ */
+export async function closeDowned(page: Page) {
+  const dialog = downedDialog(page);
+  await expect(async () => {
+    if (await dialog.isVisible()) {
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click({ timeout: 1000 });
+    }
+    await expect(page.locator('.dss-modal')).toHaveCount(0, { timeout: 1500 });
+  }).toPass({ timeout: 15000 });
+}
+
+/**
+ * For after a dialog opened from the list was dismissed: the downed-stacks dialog makes way
+ * for those and has to come back, so wait for that before closing it.
+ */
+export async function closeReturnedDowned(page: Page) {
+  await expect(downedDialog(page)).toBeVisible({ timeout: 10000 });
+  await closeDowned(page);
+}
+
 /** The running/managed stack row for a given stack name, regardless of view mode (table/card). */
 export function stackRow(page: Page, name: string): Locator {
   return page.locator(`[data-stack-name="${name}"]`);
 }
 
 /**
- * Starts a downed stack: clicks "Up", confirms the recreate-warning dialog,
+ * Starts a downed stack from the downed-stacks dialog: clicks "Up", confirms the recreate-warning dialog,
  * waits for the progress modal to finish, closes it, then asserts a real
  * running/partial status row appears — the real state transition, not just
  * a toast or spinner. Note: the downed-stacks list is a static directory
@@ -20,6 +65,7 @@ export function stackRow(page: Page, name: string): Locator {
  * persist until the directory is rescanned — don't assert it disappears.
  */
 export async function upStack(page: Page, name: string) {
+  await openDowned(page);
   // exact: true — "Up" would otherwise substring-match the row's "Backup" button too.
   await downedCard(page, name).getByRole('button', { name: 'Up', exact: true }).click();
   const confirm = page.getByRole('dialog', { name: new RegExp(`Confirm up.*${name}`) });
@@ -27,6 +73,7 @@ export async function upStack(page: Page, name: string) {
 
   const progress = page.getByRole('dialog', { name: new RegExp(`^Up.*${name}`) });
   await closeUpProgress(progress);
+  await closeReturnedDowned(page);
 
   await expect(stackRow(page, name)).toHaveAttribute('data-status', /running|partial/, { timeout: 20000 });
 }
@@ -51,6 +98,7 @@ export async function closeUpProgress(progress: Locator, timeout = 60000) {
  * status actually changes (not merely that the confirm dialog closed).
  */
 export async function downStack(page: Page, name: string) {
+  await closeDowned(page);
   await stackRow(page, name).getByRole('button', { name: 'Down (remove containers)' }).click();
   const confirm = page.getByRole('dialog', { name: 'Confirm down' });
   await confirm.getByRole('button', { name: 'Down (remove)' }).click();
@@ -98,7 +146,7 @@ export async function ensureNoRunningStacks(page: Page) {
 
 /**
  * Opens the compose YAML editor (read-only) for a stack, from either the
- * downed or running list. `force: true` — under sustained session load this
+ * running list or, if it has no row there, the downed-stacks dialog. `force: true` — under sustained session load this
  * click has repeatedly hit Playwright's actionability/stability check
  * (waiting for the element to stop "moving") even though the button is
  * genuinely present and correct; most likely a CSS modal-entry transition
@@ -107,16 +155,18 @@ export async function ensureNoRunningStacks(page: Page) {
  * check here is safe.
  */
 export async function openYamlEditor(page: Page, name: string) {
-  const downed = downedCard(page, name);
-  const button = (await downed.count())
-    ? downed.getByRole('button', { name: 'Edit compose file' })
-    : stackRow(page, name).getByRole('button', { name: 'Edit compose file' });
-  // force also skips the check that nothing is covering the button, so make sure
-  // nothing is: the page footer is sticky, and for the last rows of the downed list
-  // it sits right over the button. A forced click there lands on the footer, the
-  // editor never opens, and the failure shows up as a missing dialog instead.
+  const listed = (await stackRow(page, name).count()) > 0;
+  await (listed ? closeDowned(page) : openDowned(page));
+  const button = (listed ? stackRow(page, name) : downedCard(page, name))
+    .getByRole('button', { name: 'Edit compose file' });
+  // force also skips the check that nothing is covering the button, so scroll it to the
+  // middle of its list, clear of the edges and the bars around it. A forced click on a
+  // covered button lands on whatever is on top, and the failure shows up as a missing
+  // dialog instead.
   await button.evaluate(el => el.scrollIntoView({ block: 'center' }));
   await button.click({ force: true, timeout: 20000 });
+  // The list makes way for the editor, so the one dialog left is the editor.
+  await expect(downedDialog(page)).toHaveCount(0);
   await expect(page.getByRole('dialog')).toBeVisible();
 }
 
