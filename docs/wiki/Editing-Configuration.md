@@ -10,24 +10,7 @@ Click the **Edit** button on any stack row. The YAML editor modal opens in read-
 
 A stack can have more than one compose file (e.g., a base `docker-compose.yml` plus an override). The editor shows a **tab bar** at the top — one tab per file. Click a tab to switch to that file; the editor reloads with the content of the selected file.
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│  myapp — compose file                                  [✕]   │
-├──────────────────────────────────────────────────────────────┤
-│  [docker-compose.yml] [override.yml]    [+ Add] [↑ Import]  │
-├──────────────────────────────────────────────────────────────┤
-│  /etc/docker/compose/myapp/docker-compose.yml                │
-│  [Env file]  [History (3)]  [Show changes]  [🔒 Edit]        │
-├──────────────────────────────────────────────────────────────┤
-│                                                              │
-│   services:                                                  │
-│     web:                                                     │
-│       image: nginx:latest                                    │
-│       ports:                                                 │
-│         - "80:80"                                            │
-│                                                              │
-└──────────────────────────────────────────────────────────────┘
-```
+![The compose file editor](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/yaml-editor.png)
 
 ### Adding a new compose file
 
@@ -99,6 +82,8 @@ Snapshots are stored locally on the server and do not affect the live compose fi
 ## Env file editor
 
 Click **Env file** in the YAML editor toolbar to open the env file editor for the same stack.
+
+![The env file editor](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/env-editor.png)
 
 The env file editor works similarly to the YAML editor:
 

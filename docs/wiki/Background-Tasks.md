@@ -38,19 +38,7 @@ A floating button appears in the bottom-right corner of the screen whenever the 
 
 Click it to open the panel:
 
-```
-┌────────────────────────────────────┐
-│  Background tasks              [✕] │
-├────────────────────────────────────┤
-│  Up — myapp              Running   │
-│                          [Stop]    │
-├────────────────────────────────────┤
-│  Pull — otherapp          Pending  │
-├────────────────────────────────────┤
-│  Down — old-stack         Complete │
-│                          [Remove]  │
-└────────────────────────────────────┘
-```
+![The background tasks panel](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/background-tasks.png)
 
 The panel is scrollable and caps its height at half the screen. Newest tasks appear at the bottom, closest to the toggle button. Opening the panel (or a new task starting) automatically scrolls to and focuses the newest entry.
 

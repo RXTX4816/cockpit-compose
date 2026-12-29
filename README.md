@@ -5,10 +5,23 @@
 
 Docker and Podman Compose management for [Cockpit](https://cockpit-project.org) — start, stop, and monitor your stacks from a clean web UI.
 
-![Screenshot](docs/assets/overview.png)
-
 > [!WARNING]
 > **Version 1.0.1 and older can lose data** when pruning (rootful Podman), creating stacks and making backups (files only root can read). Please update. See [who is affected](https://github.com/RXTX4816/cockpit-compose/wiki/Troubleshooting#data-loss-in-versions-up-to-101-please-update).
+
+![The dashboard with running, paused and stopped stacks](docs/assets/screenshots/dashboard.png)
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/downed-stacks.png" alt="Downed stacks, ready to start again"><br><sub>Downed stacks, ready to start again</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/yaml-editor.png" alt="YAML editor with validation"><br><sub>YAML editor with validation</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/assets/screenshots/logs.png" alt="Live logs with service filter and search"><br><sub>Live logs with service filter and search</sub></td>
+<td width="50%"><img src="docs/assets/screenshots/layout-pretty.png" alt="Card layout, one of four"><br><sub>Card layout, one of four</sub></td>
+</tr>
+</table>
+
+More pictures are in the [wiki](https://github.com/RXTX4816/cockpit-compose/wiki).
 
 ## Features
 

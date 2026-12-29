@@ -10,19 +10,7 @@ To see a single service, expand the stack row and click **Logs** next to that se
 
 ## Layout
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│  Logs — myapp                                                      [✕]   │
-├──────────────────────────────────────────────────────────────────────────┤
-│  [🔍 Search logs…] .* {}  42 lines   [All services ▼]                    │
-│  [All] [Error] [Warn] [Info]  🕒  ●  [✕ Clear]       ⇑ ⇓ [⏸ Pause] ⬇ ↺   │
-├──────────────────────────────────────────────────────────────────────────┤
-│  [web]  GET / 200                                                        │
-│  [db]   connection ok                                                    │
-│  [web]  GET /api 200                                                     │
-│  ...                                                                     │
-└──────────────────────────────────────────────────────────────────────────┘
-```
+![Logs of a stack](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/logs.png)
 
 ## Toolbar
 

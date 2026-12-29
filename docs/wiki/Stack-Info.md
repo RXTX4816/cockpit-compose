@@ -6,6 +6,8 @@ The Stack Info modal shows a detailed snapshot of everything associated with a s
 
 Click the **Info** button on any stack row.
 
+![Info about a stack](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/stack-info.png)
+
 ## Sections
 
 ### Compose file

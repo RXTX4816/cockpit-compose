@@ -8,20 +8,7 @@ Click the **⋮ more** menu on any running stack row, then select **Run**.
 
 ## Configuration step
 
-```
-┌──────────────────────────────────────────────────┐
-│  Run — myapp                               [✕]   │
-├──────────────────────────────────────────────────┤
-│  Service   [web ▼]                               │
-│  Command   [python manage.py migrate  ]          │
-│  Runs as arguments to the image's entrypoint     │
-│  (e.g. type "--help").                           │
-│  [ ] Override entrypoint                         │
-│  [✓] Remove container when done                  │
-├──────────────────────────────────────────────────┤
-│                         [Run]  [Cancel]          │
-└──────────────────────────────────────────────────┘
-```
+![Running a one-off command](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/run-command.png)
 
 | Field | Description |
 |---|---|

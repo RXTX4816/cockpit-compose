@@ -10,21 +10,7 @@ Cockpit Compose lets you archive a stack's directory to a `.bak.tar.gz` file and
 
 Open the **⋮ more** menu on any running or stopped stack row and click **Backup**.
 
-```
-┌────────────────────────────────────────────────────────┐
-│  Backup myapp                                    [✕]   │
-├────────────────────────────────────────────────────────┤
-│  Archive name      [myapp                         ]    │
-│  Will be saved as  myapp-2026-06-13_14-22-00.bak.tar.gz│
-│  Destination dir   [/etc/docker/compose           ]    │
-│                                                        │
-│  [ ] Include snapshots                                 │
-│  [ ] Include subdirectories  (may include bind-mounted │
-│                                data)                   │
-├────────────────────────────────────────────────────────┤
-│                    [Create backup]  [Cancel]           │
-└────────────────────────────────────────────────────────┘
-```
+![The backup dialog](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/backup.png)
 
 ### Fields
 
@@ -66,18 +52,7 @@ The **Restore** button is in the bar at the bottom of the dashboard.
 
 ### Step 1 — Select an archive
 
-```
-┌────────────────────────────────────────────────────────┐
-│  Restore stack from backup                       [✕]   │
-├────────────────────────────────────────────────────────┤
-│  Search directory  [/etc/docker/compose      ] [Rescan]│
-│                                                        │
-│  ● myapp-2026-06-13_14-22-00.bak.tar.gz               │
-│  ○ myapp-2026-05-01_09-00-00.bak.tar.gz               │
-│                                                        │
-│  ▸ Enter archive path manually                         │
-└────────────────────────────────────────────────────────┘
-```
+![The restore dialog with a backup selected](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/restore.png)
 
 When the modal opens it automatically scans the **Search directory** for `*.bak.tar.gz` files and lists them newest-first. Click **Rescan** to search again or change the directory.
 

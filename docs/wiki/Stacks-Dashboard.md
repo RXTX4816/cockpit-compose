@@ -4,19 +4,7 @@ The Stacks Dashboard is the main screen you see when you open Cockpit Compose. I
 
 ## Layout
 
-```
-┌──────────────────────────────────────────────────────────┐
-│  Compose Stacks                                          │
-├──────────────────────────────────────────────────────────┤
-│  ▶ myapp      ● Running  ✓ Healthy  3 services           │
-│    80:8080  CPU 1.2%  Mem 256 MB    [Up][Stop][▼][...]   │
-├──────────────────────────────────────────────────────────┤
-│  ▶ monitoring  ● Partial  ⚠ Partial  2 services          │
-│    CPU 0.4%  Mem 128 MB             [Up][Stop][▼][...]   │
-├──────────────────────────────────────────────────────────┤
-│  [Create] [Downed stacks 4] [Restore]     [Prune images] │
-└──────────────────────────────────────────────────────────┘
-```
+![The dashboard with two expanded stacks](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/dashboard.png)
 
 The page lists the stacks Docker currently knows about (running, partial, stopped, paused, or unknown). When there are more than fit on the screen, only the list scrolls: the toolbar above it and the bottom bar stay in view.
 
@@ -54,6 +42,20 @@ The toolbar sits above the stack list:
 | **Power User** | List | Dense table row with the full set of stack details visible at a glance. |
 | **Pretty** | Magic wand | Card-style view with a more visual presentation of each stack. |
 | **Unix** | Terminal | Monochrome, terminal-aesthetic row list. |
+
+The picture at the top of this page shows Power User. The others:
+
+**Minimal**
+
+![The Minimal layout](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/layout-minimal.png)
+
+**Pretty**
+
+![The Pretty layout](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/layout-pretty.png)
+
+**Unix**
+
+![The Unix layout](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/layout-unix.png)
 
 ## Stack rows
 

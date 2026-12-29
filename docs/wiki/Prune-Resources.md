@@ -14,30 +14,7 @@ Click the **⋮ more** menu on any stack row, then select **Prune**. This is a *
 
 ## Step 1 — Select what to prune
 
-```
-┌────────────────────────────────────────────────────┐
-│  Prune resources — myapp                     [✕]   │
-├────────────────────────────────────────────────────┤
-│  ⚠ Destructive action — cannot be undone           │
-│                                                    │
-│  [✓] Images                                        │
-│      Older image versions for this stack's repos   │
-│      that are no longer used by any container.     │
-│                                                    │
-│  [✓] Containers                                    │
-│      Stopped containers belonging to this stack.   │
-│                                                    │
-│  [✓] Volumes ⚠                                     │
-│      Unused named volumes associated with this     │
-│      stack.                                        │
-│                                                    │
-│  [✓] Networks                                      │
-│      Unused networks created for this stack        │
-│      (in-use ones are skipped).                    │
-├────────────────────────────────────────────────────┤
-│                      [Preview →]  [Cancel]         │
-└────────────────────────────────────────────────────┘
-```
+![Selecting what to prune](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/prune.png)
 
 ### Warnings
 

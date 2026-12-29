@@ -8,22 +8,7 @@ Click the **⋮ more** menu on any running stack row, then select **Top**. The m
 
 ## Layout
 
-```
-┌──────────────────────────────────────────────────────┐
-│  Top — myapp                                   [✕]   │
-├──────────────────────────────────────────────────────┤
-│  [Refresh] ●                                         │
-├──────────────────────────────────────────────────────┤
-│  web                                                 │
-│  UID    PID   PPID  USER   CMD             %CPU %MEM │
-│  root   1     0     root   nginx: master   0.0  0.1  │
-│  nobody 7     1     nginx  nginx: worker   0.0  0.0  │
-│                                                      │
-│  db                                                  │
-│  UID    PID   PPID  USER   CMD             %CPU %MEM │
-│  999    1     0     mysql  mysqld          0.2  1.4  │
-└──────────────────────────────────────────────────────┘
-```
+![Processes of a stack](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/process-viewer.png)
 
 ## Reading the output
 

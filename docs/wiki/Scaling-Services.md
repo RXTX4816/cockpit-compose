@@ -10,13 +10,15 @@ Click **⋮** on any running stack row, then select **Scale**. The modal is disa
 
 The modal lists every service in the stack with a number input showing its current running replica count.
 
+![The Scale dialog](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/scale.png)
+
 | Element | Description |
 |---|---|
 | **Service name** | The service as defined in the compose file |
 | **Replica count** | Number input — adjust up or down |
 | **⚠ host-port warning** | Services that bind a specific host port are flagged. Scaling these above 1 will cause port conflicts; Docker will error when the second replica tries to bind the same port. |
 
-Adjust the counts and click **Apply** to proceed to the confirmation step, or **Cancel** to close without changes.
+Adjust the counts and click **Continue** to proceed to the confirmation step, or **Cancel** to close without changes.
 
 ## Confirmation step
 
