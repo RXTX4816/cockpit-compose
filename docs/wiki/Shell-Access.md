@@ -34,18 +34,7 @@ Click **Open shell** to connect. The button is disabled if no service name has b
 
 Once connected, the modal shows a full terminal emulator:
 
-```
-┌──────────────────────────────────────────┐
-│  Shell — myapp                     [✕]  │
-├──────────────────────────────────────────┤
-│  # ls /                                  │
-│  bin  dev  etc  home  proc  ...          │
-│  # _                                     │
-│                                          │
-├──────────────────────────────────────────┤
-│                         [Disconnect]     │
-└──────────────────────────────────────────┘
-```
+![A shell inside a container](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/shell.png)
 
 - The terminal supports full color output, cursor movement, tab completion, and all standard terminal features.
 - It follows your Cockpit theme: dark background in dark mode, light background in light mode.

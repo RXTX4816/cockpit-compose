@@ -8,21 +8,11 @@ Click the **⋮ more** menu on any running stack row, then select **Events**.
 
 ## Layout
 
-```
-┌───────────────────────────────────────────────────────────────┐
-│  Events — myapp                                         [✕]   │
-├───────────────────────────────────────────────────────────────┤
-│  [Stream events]                                              │
-├───────────────────────────────────────────────────────────────┤
-│  Time                 Type        Action   Service   Details  │
-│  ─────────────────────────────────────────────────────────── │
-│  Press 'Stream events' to start watching                      │
-└───────────────────────────────────────────────────────────────┘
-```
+![Live events of a stack](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/events.png)
 
 ## Starting the stream
 
-Click **Stream events**. The button is replaced by a **Stop** button and a spinner. Events begin appearing in the table as Docker generates them.
+The stream starts when the modal opens, shown by a **Stop** button and a spinner. Events appear in the table as Docker generates them. After stopping, click **Stream events** to start again.
 
 ## Events table columns
 

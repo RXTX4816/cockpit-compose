@@ -6,18 +6,7 @@ The **Downed stacks** dialog shows compose files that exist on disk but whose co
 
 Click **Downed stacks** in the bar at the bottom of the dashboard. The scan controls stay at the top while the list below them scrolls.
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│  Downed stacks                                         [✕]   │
-│  [Best match] [/etc/docker/compose ] Depth: [−] 2 [+] [Scan] │
-├──────────────────────────────────────────────────────────────┤
-│  myapp   ● down   /etc/docker/compose/myapp/compose.yml      │
-│                    [↑ Up]  [Edit]  [Backup]  [✕ Delete]      │
-├──────────────────────────────────────────────────────────────┤
-│  oldsite  ● down  /etc/docker/compose/oldsite/compose.yml    │
-│                    [↑ Up]  [Edit]  [Backup]  [✕ Delete]      │
-└──────────────────────────────────────────────────────────────┘
-```
+![The Downed stacks dialog](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/downed-stacks.png)
 
 Stacks you take down yourself appear here too, without a scan. An action such as **Up** or **Edit** opens its own dialog in place of this one; closing it brings you back to the list with your results and selection kept.
 
@@ -81,21 +70,7 @@ Click **✕ Delete** on any stopped stack row to permanently delete its compose 
 
 ### Confirmation — step 1
 
-```
-┌──────────────────────────────────────────────────────┐
-│  Delete stack                                  [✕]   │
-├──────────────────────────────────────────────────────┤
-│  🔴 This action cannot be undone                     │
-│                                                      │
-│  File: /etc/docker/compose/myapp/docker-compose.yml  │
-│                                                      │
-│  [✓] Delete entire folder                            │
-│      Also removes /etc/docker/compose/myapp/         │
-│      and all files inside it (env files, configs).   │
-├──────────────────────────────────────────────────────┤
-│                         [Delete]  [Cancel]           │
-└──────────────────────────────────────────────────────┘
-```
+![Deleting a stack](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/delete-stack.png)
 
 If the stack uses shared networks (also used by other running stacks), a warning is shown before you proceed.
 

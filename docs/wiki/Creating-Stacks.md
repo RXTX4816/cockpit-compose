@@ -8,24 +8,7 @@ Click the **Create** button in the bar at the bottom of the dashboard.
 
 ## Step 1 — Setup
 
-```
-┌──────────────────────────────────────────────────────┐
-│  Create stack                                  [✕]   │
-├──────────────────────────────────────────────────────┤
-│  Stack name *                                        │
-│  [myapp                                   ]          │
-│                                                      │
-│  Compose root directory *                            │
-│  [/etc/docker/compose              ] [Best match]    │
-│                                                      │
-│  Creation method *                                   │
-│  ○ From Git URL                                      │
-│  ○ From template                                     │
-│  ○ Manual                                            │
-├──────────────────────────────────────────────────────┤
-│                               [Next →]  [Cancel]     │
-└──────────────────────────────────────────────────────┘
-```
+![Creating a stack, setup step](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/create-stack.png)
 
 ### Fields
 
@@ -73,21 +56,7 @@ Clone a Git repository to use as the source for your compose file.
 
 Choose a pre-built compose file template as your starting point.
 
-```
-┌──────────────────────────────────────────────────────┐
-│  Create stack — myapp                          [✕]   │
-├──────────────────────────────────────────────────────┤
-│  ┌───────────────┐  ┌───────────────┐               │
-│  │ Minimal       │  │ Small         │  ...           │
-│  │ Single svc,   │  │ (app + db)    │               │
-│  │ port, restart │  │ Two services  │               │
-│  └───────────────┘  └───────────────┘               │
-│                                                      │
-│  [YAML editor — selected template content]           │
-├──────────────────────────────────────────────────────┤
-│              [Create]  [← Back]  [Cancel]            │
-└──────────────────────────────────────────────────────┘
-```
+![Creating a stack from a template](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/create-stack-template.png)
 
 Available templates:
 

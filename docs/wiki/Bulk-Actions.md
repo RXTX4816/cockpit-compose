@@ -19,11 +19,7 @@ Clicking a checkbox, or clicking a card outside its action buttons, never trigge
 
 Once at least one stack is selected, a bulk action bar appears in the dashboard toolbar:
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│  ☑ 2 selected   [Up]  (↻)  (⇩)  (⛔)   [Clear selection ✕]        │
-└────────────────────────────────────────────────────────────────────┘
-```
+![Two selected stacks and the bulk action bar](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/bulk-actions.png)
 
 | Control | Action |
 |---|---|
@@ -41,26 +37,7 @@ Each icon button shows the same tooltip text as its single-stack counterpart on 
 
 Clicking a bulk action opens a confirmation modal listing every affected stack:
 
-```
-┌──────────────────────────────────────────┐
-│  Down 2 stacks?                    [✕]  │
-├──────────────────────────────────────────┤
-│  ⚠ This stops and removes all            │
-│    containers for every selected stack   │
-│    Volumes are kept, but any state       │
-│    outside of them is lost...            │
-│                                          │
-│  ℹ This will run as background tasks.    │
-│    You can monitor, stop, or remove      │
-│    them from the background tasks panel. │
-│                                          │
-│  Affected stacks:                        │
-│   • myapp                                │
-│   • otherapp                             │
-├──────────────────────────────────────────┤
-│                    [Down]  [Cancel]      │
-└──────────────────────────────────────────┘
-```
+![Confirming Down for two stacks](https://raw.githubusercontent.com/RXTX4816/cockpit-compose/main/docs/assets/screenshots/bulk-confirm.png)
 
 The warning shown depends on the action:
 
