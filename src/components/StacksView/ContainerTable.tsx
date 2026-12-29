@@ -64,7 +64,7 @@ export function ContainerTable({
           <span>{t("container_table.col_status")}</span>
           <span>{t("container_table.col_service")}</span>
           <span>{t("container_table.col_image")}</span>
-          <span>{t("container_table.col_uptime")}</span>
+          <span className="ct-uptime">{t("container_table.col_uptime")}</span>
           {actions && <span />}
         </div>
         {groups.map(({ name, instances }) => {

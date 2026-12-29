@@ -24,6 +24,12 @@ describe("StatsCell", () => {
     expect(container.textContent).toBe("—");
   });
 
+  it("renders dash instead of a spinner for paused status", () => {
+    const { container } = render(<StatsCell stackName="myapp" status="paused" />);
+    expect(container.textContent).toBe("—");
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
   it("shows spinner while loading (no ports and no stats)", () => {
     render(<StatsCell stackName="myapp" status="running" />);
     expect(screen.getByRole("progressbar")).toBeInTheDocument();

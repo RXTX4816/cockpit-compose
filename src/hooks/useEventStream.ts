@@ -3,6 +3,31 @@ import { streamEvents, type ComposeEvent } from "../api";
 
 export const EVENTS_MAX = 500;
 
+/**
+ * Reads one event line. Docker Compose prints lowercase keys and the service on its own; Podman
+ * prints capitalized keys and the service among the attributes. An event that does nest them in an
+ * actor is taken as is.
+ */
+function parseEvent(line: string): ComposeEvent {
+  const raw = JSON.parse(line) as Record<string, unknown>;
+  const attributes = (raw["attributes"] ?? raw["Attributes"] ?? {}) as Record<string, string>;
+  const name = raw["Name"] as string | undefined;
+  const service = raw["service"] as string | undefined;
+  return {
+    time:   (raw["time"]   ?? raw["Time"]   ?? "") as string | number,
+    type:   (raw["type"]   ?? raw["Type"]   ?? "") as string,
+    action: (raw["action"] ?? raw["Action"] ?? raw["Status"] ?? "") as string,
+    actor:  (raw["actor"]  ?? raw["Actor"]  ?? {
+      ID: raw["id"] ?? raw["ID"] ?? "",
+      Attributes: {
+        ...(name && { name }),
+        ...attributes,
+        ...(service && { "com.docker.compose.service": service }),
+      },
+    }) as ComposeEvent["actor"],
+  };
+}
+
 export function useEventStream(project: string) {
   const [events, setEvents] = useState<ComposeEvent[]>([]);
   const [streaming, setStreaming] = useState(false);
@@ -28,15 +53,7 @@ export function useEventStream(project: string) {
       for (const line of parts) {
         if (!line.trim()) continue;
         try {
-          // Normalize Docker (lowercase) and Podman (capitalized) event key casing
-          const raw = JSON.parse(line) as Record<string, unknown>;
-          const ev: ComposeEvent = {
-            time:   (raw["time"]   ?? raw["Time"]   ?? "") as string | number,
-            type:   (raw["type"]   ?? raw["Type"]   ?? "") as string,
-            action: (raw["action"] ?? raw["Action"] ?? raw["Status"] ?? "") as string,
-            actor:  (raw["actor"]  ?? raw["Actor"]  ?? { ID: "", Attributes: {} }) as ComposeEvent["actor"],
-          };
-          parsed.push(ev);
+          parsed.push(parseEvent(line));
         } catch {
           // skip malformed lines
         }
