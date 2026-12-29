@@ -90,6 +90,19 @@ Full per-test detail (what each one asserts, preconditions, VM scope) is in [E2E
 
 The VM harness automatically provisions test stacks into `/home/test/testcompose/` during first boot. These are the same stacks documented in [section 5](#5-test-stacks) below — no manual setup needed when using VMs.
 
+### Taking the screenshots
+
+The pictures in the README and the wiki are in `docs/assets/screenshots/`. They come from a script, so they can be retaken after a visible change instead of being made by hand. It needs the `fedora-full` VM running and a current build (`npm run build`):
+
+```bash
+npm run screenshots                # README pictures
+npm run screenshots:wiki           # wiki pictures
+npm run screenshots:wiki -- logs   # only pictures whose name matches
+npm run screenshots -- --keep      # leave the demo stacks up afterwards
+```
+
+The script sets up demo stacks (running, partial, paused, stopped and downed) on rootless Docker, takes the pictures in dark mode and removes the stacks again. Stacks and pictures are defined in `screenshots/`. It is not part of CI; look at the pictures before committing them.
+
 ### Writing new tests
 
 Tests live in `e2e/`. Import from the base fixture so login is handled automatically:

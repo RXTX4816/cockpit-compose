@@ -24,6 +24,8 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:codegen": "playwright codegen",
+    "screenshots": "node scripts/screenshots.mjs readme",
+    "screenshots:wiki": "node scripts/screenshots.mjs wiki",
     "base:add": "echo '⚠ Run `yalc push` in cockpit-plugin-base-react first' && yalc add @rxtx4816/cockpit-plugin-base-react && npm install",
     "base:reset": "yalc retreat --all && npm install"
   },
